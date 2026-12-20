@@ -3,7 +3,8 @@ param(
     [Parameter(Mandatory)][string]$Ndk,
     [Parameter(Mandatory)][string]$Jdk,
     [ValidateSet('arm64-v8a', 'x86_64')][string]$Abi = 'arm64-v8a',
-    [string]$Output
+    [string]$Output,
+    [string]$Keystore
 )
 
 $ErrorActionPreference = 'Stop'
@@ -18,10 +19,17 @@ $platform = Join-Path $sdkRoot 'platforms/android-34/android.jar'
 $lambdaStubs = Join-Path $tools 'core-lambda-stubs.jar'
 $build = Join-Path $project 'build/android'
 $native = Join-Path $build $Abi
-$signingKey = Join-Path $build 'debug.keystore'
+$signingKey = if ($Keystore) {
+    (Resolve-Path -LiteralPath $Keystore).Path
+} else {
+    Join-Path $build 'debug.keystore'
+}
 $stage = Join-Path $build ([IO.Path]::GetRandomFileName())
 if (-not $Output) { $Output = Join-Path $project "out/SharpX1Pocket-$Abi.apk" }
 $destination = [IO.Path]::GetFullPath($Output)
+$manifestPath = Join-Path $PSScriptRoot 'AndroidManifest.xml'
+[xml]$manifest = Get-Content -Raw -LiteralPath $manifestPath
+$versionCode = [int]$manifest.DocumentElement.GetAttribute('versionCode', 'http://schemas.android.com/apk/res/android')
 
 function Invoke-Tool([string]$program, [string[]]$arguments) {
     & $program @arguments
@@ -47,7 +55,7 @@ try {
     $aapt2 = Join-Path $tools 'aapt2.exe'
     Invoke-Tool $aapt2 @('compile', '--dir', (Join-Path $PSScriptRoot 'res'), '-o', $resources)
     Invoke-Tool $aapt2 @('link', '-o', $androidPackage, '-I', $platform, '--java', $generated,
-        '--manifest', (Join-Path $PSScriptRoot 'AndroidManifest.xml'), $resources)
+        '--manifest', $manifestPath, $resources)
 
     $sources = @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'java'), $generated -Recurse -Filter '*.java' -File |
         ForEach-Object { $_.FullName })
@@ -76,6 +84,11 @@ try {
         'pass:android', '--v4-signing-enabled', 'false', '--out', $signed, $aligned)
     Invoke-Tool $java @('-jar', $signer, 'verify', '--verbose', $signed)
     Copy-Item -LiteralPath $signed -Destination $destination -Force
+    $metadata = [ordered]@{
+        versionCode = $versionCode
+        sha256 = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash.ToLowerInvariant()
+    }
+    $metadata | ConvertTo-Json | Set-Content -LiteralPath ([IO.Path]::ChangeExtension($destination, 'update.json')) -Encoding ASCII
     Write-Output $destination
 } finally {
     $resolvedStage = (Resolve-Path -LiteralPath $stage).ProviderPath

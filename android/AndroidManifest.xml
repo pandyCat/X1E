@@ -1,11 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="jp.sharpx1pocket.emulator" android:versionCode="31" android:versionName="0.6.25">
+    package="jp.sharpx1pocket.emulator" android:versionCode="33" android:versionName="0.6.27">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <application android:allowBackup="false" android:label="X1E" android:icon="@drawable/x1e_launcher"
         android:appCategory="game"
         android:theme="@android:style/Theme.Material.NoActionBar" android:extractNativeLibs="true">
+        <receiver android:name=".AppUpdates$InstallResult" android:exported="false" />
         <activity android:name=".MainActivity" android:exported="true"
             android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|keyboardHidden">
             <intent-filter>

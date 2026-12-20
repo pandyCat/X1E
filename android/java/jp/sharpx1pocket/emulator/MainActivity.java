@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
@@ -70,6 +72,7 @@ public final class MainActivity extends Activity implements InputManager.InputDe
     private Spinner models, roms, bootMedia, drive1;
     private CheckBox startupFastDisk, startupFastTape;
     private Emulation game;
+    private AppUpdates updates;
     private Gamepad controls;
     private PadProfile padProfile;
     private PadAssignment padAssignment;
@@ -112,6 +115,7 @@ public final class MainActivity extends Activity implements InputManager.InputDe
                 }).build();
         String saved = settings.getString("folder", null);
         if (saved != null) tree = Uri.parse(saved);
+        updates = new AppUpdates(this);
         showMenu();
         if (tree != null) scan();
     }
@@ -121,10 +125,12 @@ public final class MainActivity extends Activity implements InputManager.InputDe
         resumed = true;
         resumeOrShowAssist();
         updateThorPanel();
+        updates.setResumed(true);
     }
 
     @Override protected void onPause() {
         resumed = false;
+        updates.setResumed(false);
         pausePlayback();
         dismissThorPanel();
         super.onPause();
@@ -132,6 +138,7 @@ public final class MainActivity extends Activity implements InputManager.InputDe
 
     @Override protected void onDestroy() {
         request++;
+        updates.close();
         dismissDetail();
         closeGame();
         dismissThorPanel();
@@ -649,6 +656,10 @@ public final class MainActivity extends Activity implements InputManager.InputDe
 
     @Override protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
+        if (code == AppUpdates.INSTALL_SETTINGS) {
+            updates.installSettingsReturned();
+            return;
+        }
         if (result != RESULT_OK || data == null || data.getData() == null) return;
         Uri chosen = data.getData();
         if (code == CHOOSE_STATE_FOLDER) {
@@ -858,6 +869,7 @@ public final class MainActivity extends Activity implements InputManager.InputDe
         FrameLayout.LayoutParams menuPosition = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP | Gravity.LEFT);
         menuPosition.setMargins(dp(8), dp(8), 0, 0);
         screen.addView(menuButton, menuPosition);
+        updates.hide();
         setContentView(screen);
         view.requestFocus();
         immersive(true);
@@ -973,10 +985,14 @@ public final class MainActivity extends Activity implements InputManager.InputDe
         stateFolder.setText("ステート保存場所");
         stateFolder.setOnClickListener(view -> chooseStateFolder());
         intro.addView(stateFolder);
+        Button update = new Button(this);
+        intro.addView(update);
+        updates.show(update);
         TextView help = text("ROMとメディア（D88・.2d・X1Ck用.tap）を置いたフォルダを選択してください。"
                 + "\n\nBASICの入力は画面をタップ、またはSELECTを押します。", 15);
         help.setPadding(0, dp(12), 0, 0);
         intro.addView(help);
+        addInstalledVersion(intro);
         LinearLayout form = column();
         screen.addView(form, new LinearLayout.LayoutParams(0, -2, 2));
         status = text("フォルダが選択されていません", 14);
@@ -1029,6 +1045,21 @@ public final class MainActivity extends Activity implements InputManager.InputDe
         });
         if (media != null) populateMedia();
         else setLoading(false, "フォルダが選択されていません");
+    }
+
+    private void addInstalledVersion(LinearLayout intro) {
+        PackageInfo installed;
+        try {
+            installed = getPackageManager().getPackageInfo(getPackageName(), 0);
+        } catch (PackageManager.NameNotFoundException ignored) {
+            return;
+        }
+        long code = UpdateRelease.versionCode(installed);
+        TextView version = text("v" + installed.versionName + " · versionCode " + code, 12);
+        version.setTextColor(Color.rgb(173, 184, 196));
+        version.setPadding(0, dp(12), 0, 0);
+        intro.addView(new View(this), new LinearLayout.LayoutParams(0, 0, 1));
+        intro.addView(version, new LinearLayout.LayoutParams(-1, -2));
     }
 
     private LinearLayout column() {
