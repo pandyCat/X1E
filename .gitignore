@@ -1,0 +1,19 @@
+/build/
+/out/
+
+# Local ROMs, disk images, and tape images
+x1_roms/
+*.[rR][oO][mM]
+*.[xX]1
+*.[xX]1[tT]
+*.[dD]88
+*.2[dD]
+*.[tT][aA][pP]
+
+# Android packages and signing keys
+*.[aA][pP][kK]
+*.keystore
+*.jks
+
+# Emulator save states
+*.x1state

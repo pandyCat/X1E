@@ -1,0 +1,3 @@
+#include "windows_resources.h"
+
+IDI_X1E ICON "x1e.ico"

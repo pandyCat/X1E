@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="72dp" android:height="56dp"
+    android:viewportWidth="72" android:viewportHeight="56">
+    <!-- The second screen is shifted up and to the right. -->
+    <path android:fillColor="#252222" android:strokeColor="#FFE4B4"
+        android:strokeWidth="3" android:strokeLineJoin="round"
+        android:pathData="M29,4H62Q67,4 67,9V32Q67,37 62,37H29Q24,37 24,32V9Q24,4 29,4Z" />
+    <path android:fillColor="#983124"
+        android:pathData="M10,16H54Q61,16 61,23V46Q61,53 54,53H10Q3,53 3,46V23Q3,16 10,16Z" />
+    <path android:fillColor="#E35134"
+        android:pathData="M10,12H54Q61,12 61,19V42Q61,49 54,49H10Q3,49 3,42V19Q3,12 10,12Z" />
+    <path android:fillColor="#252222"
+        android:pathData="M16,17H44Q49,17 49,22V39Q49,44 44,44H16Q11,44 11,39V22Q11,17 16,17Z" />
+    <path android:strokeColor="#FFE4B4" android:strokeWidth="2.8" android:strokeLineCap="round"
+        android:strokeLineJoin="round" android:pathData="M20,25L26,30L20,35M30,35H39" />
+    <path android:strokeColor="#FFE4B4" android:strokeWidth="2.5" android:strokeLineCap="round"
+        android:pathData="M54,30H57M54,36H57" />
+</vector>
