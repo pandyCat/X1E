@@ -38,7 +38,7 @@ final class ThorPanel extends Presentation {
     private static final int RED = Color.rgb(227, 81, 52);
     private static final int COMPACT_KEY_HEIGHT = 38;
     private static final int KEY_SPACING = 3;
-    private static final int LETTER_KEY_SPACING = 0;
+    private static final int QWERTY_KEY_SPACING = 0;
 
     interface KeyInput { void send(int code, boolean down); }
 
@@ -168,23 +168,32 @@ final class ThorPanel extends Presentation {
         for (String letters : new String[]{"QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"}) {
             LinearLayout row = addKeyRow(page);
             float indent = (10 - letters.length()) / 2f;
-            if (indent > 0) addSpacer(row, indent, LETTER_KEY_SPACING);
-            for (char letter : letters.toCharArray()) addLetterKey(row, letter);
-            if (indent > 0) addSpacer(row, indent, LETTER_KEY_SPACING);
+            if (indent > 0) addSpacer(row, indent, QWERTY_KEY_SPACING);
+            for (char letter : letters.toCharArray()) {
+                addQwertyKey(row, Character.toString(letter), letter, 70).setTextSize(21);
+            }
+            if (indent > 0) addSpacer(row, indent, QWERTY_KEY_SPACING);
         }
+
+        LinearLayout commands = addKeyRow(page);
+        addSpacer(commands, 0.5f, QWERTY_KEY_SPACING);
+        QuickKey space = addQwertyKey(commands, "Space", ' ', 44);
+        ((LinearLayout.LayoutParams) space.getLayoutParams()).weight = 2;
+        addQwertyKey(commands, "Return", '\r', 44);
+        addQwertyKey(commands, "Backspace", '\b', 44);
+        addSpacer(commands, 0.5f, QWERTY_KEY_SPACING);
         return page;
     }
 
-    private void addLetterKey(LinearLayout row, char letter) {
-        QuickKey key = addKey(row, Character.toString(letter), letter, false, 70, LETTER_KEY_SPACING);
-        key.setTextSize(21);
-
+    private QuickKey addQwertyKey(LinearLayout row, String label, int code, int height) {
+        QuickKey key = addKey(row, label, code, false, height, QWERTY_KEY_SPACING);
         GradientDrawable keyFace = new GradientDrawable();
         keyFace.setColor(SURFACE);
         keyFace.setCornerRadius(dp(4));
         RippleDrawable feedback = new RippleDrawable(ColorStateList.valueOf(0x33ffe4b4), keyFace, null);
         key.setBackgroundTintList(null);
         key.setBackground(new InsetDrawable(feedback, dp(2), dp(3), dp(2), dp(3)));
+        return key;
     }
 
     private Button addPageTab(LinearLayout row, String title, boolean letters) {

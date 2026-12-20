@@ -698,7 +698,10 @@ public final class MainActivity extends Activity implements InputManager.InputDe
         fill(roms, Collections.emptyList(), 0);
         fill(bootMedia, Collections.emptyList(), 0);
         fill(drive1, Collections.emptyList(), 0);
-        setLoading(true, "フォルダを読み込み中…");
+        String message = "指定フォルダ内をチェック中…";
+        setLoading(true, message);
+        AlertDialog scanDialog = new AlertDialog.Builder(this).setMessage(message).setCancelable(false).create();
+        showDetail(scanDialog);
         DiskWorkingCopy.FILES.execute(() -> {
             try {
                 MediaFolder found = MediaFolder.scan(getContentResolver(), selected);
@@ -706,11 +709,14 @@ public final class MainActivity extends Activity implements InputManager.InputDe
                     if (current != request) return;
                     media = found;
                     populateMedia();
+                    scanDialog.dismiss();
                     if (boot.isEnabled()) boot.requestFocus();
                 });
             } catch (Exception error) {
                 runOnUiThread(() -> {
-                    if (current == request) setLoading(false, "フォルダを開けません。もう一度選んでください。");
+                    if (current != request) return;
+                    setLoading(false, "フォルダを開けません。もう一度選んでください。");
+                    scanDialog.dismiss();
                 });
             }
         });
