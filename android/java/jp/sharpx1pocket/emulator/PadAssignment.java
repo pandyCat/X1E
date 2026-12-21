@@ -78,6 +78,10 @@ final class PadAssignment {
             render();
         });
         content.addView(joystick);
+        addButton("十字キーの割り当て　→　" + profile.dpadMode.label, this::chooseDpadMode);
+        if (!profile.joystick && profile.dpadMode.isPreset()) {
+            addText("左スティックには個別で設定した方向キーを使います。");
+        }
         if (profile.joystick) {
             CheckBox swap = new CheckBox(activity);
             swap.setText("ジョイスティックのA/Bを入れ替える");
@@ -104,12 +108,34 @@ final class PadAssignment {
             }
         }
         for (int button : PadProfile.BUTTONS.keySet()) {
-            boolean joystickButton = profile.joystick && PadProfile.fixedJoystickButton(button);
-            Button row = addButton(PadProfile.BUTTONS.get(button) + "　→　" + (joystickButton ? "ジョイスティック"
-                    : PadProfile.KEYS.get(profile.key(button))),
+            int assignedKey = PadProfile.directionKey(button) != 0 ? profile.dpadKey(button) : profile.key(button);
+            String assignment = profile.usesJoystick(button) ? "ジョイスティック" : PadProfile.KEYS.get(assignedKey);
+            Button row = addButton(buttonLabel(button) + "　→　" + assignment,
                     () -> chooseKey(PadProfile.KEYS.keySet(), key -> assign(button, key)));
-            row.setEnabled(!joystickButton);
+            row.setEnabled(profile.canAssign(button));
         }
+    }
+
+    private void chooseDpadMode() {
+        PadProfile.DpadMode[] modes = PadProfile.DpadMode.values();
+        String[] labels = new String[modes.length];
+        for (int i = 0; i < modes.length; i++) labels[i] = modes[i].label;
+        picker = new AlertDialog.Builder(activity).setTitle("十字キーの割り当て")
+                .setSingleChoiceItems(labels, profile.dpadMode.ordinal(), (choice, index) -> {
+                    choice.dismiss();
+                    profile.dpadMode = modes[index];
+                    changed.run();
+                    render();
+                }).setNegativeButton("戻る", null).create();
+        picker.show();
+    }
+
+    private String buttonLabel(int button) {
+        String label = PadProfile.BUTTONS.get(button);
+        if (profile.dpadMode.isPreset() || (profile.joystick && !profile.dpadUsesJoystick())) {
+            return label.replace("・左スティック", "");
+        }
+        return label;
     }
 
     private Set<Integer> suggestedKeys() {
@@ -144,7 +170,7 @@ final class PadAssignment {
 
     private void chooseButton(int key) {
         List<Integer> buttons = new ArrayList<>(PadProfile.BUTTONS.keySet());
-        if (profile.joystick) buttons.removeIf(PadProfile::fixedJoystickButton);
+        buttons.removeIf(button -> !profile.canAssign(button));
         AlertDialog capture = new AlertDialog(activity) {
             private int pressed;
             private boolean centered = true;
@@ -159,7 +185,7 @@ final class PadAssignment {
 
             @Override public boolean dispatchGenericMotionEvent(MotionEvent event) {
                 if (!event.isFromSource(InputDevice.SOURCE_JOYSTICK)) return super.dispatchGenericMotionEvent(event);
-                int code = Gamepad.captureDirection(event);
+                int code = Gamepad.captureDirection(event, !profile.joystick);
                 if (code == 0) centered = true;
                 else if (centered && buttons.contains(code)) finish(code);
                 return true;
@@ -173,7 +199,7 @@ final class PadAssignment {
         capture.setTitle(PadProfile.KEYS.get(key) + " を割り当てるパッド操作");
         ListView choices = new ListView(activity);
         List<String> labels = new ArrayList<>();
-        for (int button : buttons) labels.add(PadProfile.BUTTONS.get(button));
+        for (int button : buttons) labels.add(buttonLabel(button));
         choices.setAdapter(new ArrayAdapter<>(activity, android.R.layout.simple_list_item_1, labels));
         choices.setOnItemClickListener((parent, view, index, id) -> {
             capture.dismiss();

@@ -79,8 +79,14 @@ final class Gamepad {
     private static long padKeyId(int deviceId, int code) { return ((long) deviceId << 32) | 0x10000 | code; }
 
     private void setHeld(long id, boolean down, int code) {
-        if (!down) heldKeys.remove(id);
-        else if (code != 0 && !heldKeys.containsKey(id)) heldKeys.put(id, new Key(code, turboKeys ? mappedGameKey(code) : 0));
+        if (!down || code == 0) {
+            heldKeys.remove(id);
+            return;
+        }
+        Key previous = heldKeys.get(id);
+        if (previous != null && previous.code == code) return;
+        heldKeys.remove(id);
+        heldKeys.put(id, new Key(code, turboKeys ? mappedGameKey(code) : 0));
     }
 
     void quickKey(int code, boolean down) {
@@ -90,15 +96,16 @@ final class Gamepad {
     }
 
     private void updateDirections(int deviceId, State state) {
-        int directions = directions(state);
+        int dpad = profile.dpadUsesJoystick() ? 0 : dpadDirections(state);
+        int directions = !profile.joystick && dpad == 0 ? state.stick : dpad;
         for (int code : DIRECTION_KEYS) {
-            setHeld(padKeyId(deviceId, code), !profile.joystick && (directions & joystickBit(code)) != 0, profile.key(code));
+            int key = dpad != 0 ? profile.dpadKey(code) : profile.key(code);
+            setHeld(padKeyId(deviceId, code), (directions & joystickBit(code)) != 0, key);
         }
     }
 
-    private static int directions(State state) {
-        int dpad = (state.keys & DIRECTIONS) | state.hat;
-        return dpad != 0 ? dpad : state.stick;
+    private static int dpadDirections(State state) {
+        return (state.keys & DIRECTIONS) | state.hat;
     }
 
     private boolean keyboard(KeyEvent event, boolean down) {
@@ -233,7 +240,8 @@ final class Gamepad {
         if (profile.joystick) {
             for (int i = 0; i < devices.size(); i++) {
                 State device = devices.valueAt(i);
-                bits |= (device.keys & (ZAPPER | BLASTER)) | directions(device);
+                int dpad = profile.dpadUsesJoystick() ? dpadDirections(device) : 0;
+                bits |= (device.keys & (ZAPPER | BLASTER)) | (dpad != 0 ? dpad : device.stick);
             }
         }
         // Ordinary key input reports the last held key. E3h reports all held game keys.
@@ -251,10 +259,10 @@ final class Gamepad {
         return horizontal | vertical;
     }
 
-    static int captureDirection(MotionEvent event) {
+    static int captureDirection(MotionEvent event, boolean includeStick) {
         float x = axis(event, MotionEvent.AXIS_HAT_X, 0.5f);
         float y = axis(event, MotionEvent.AXIS_HAT_Y, 0.5f);
-        if (x == 0 && y == 0) {
+        if (includeStick && x == 0 && y == 0) {
             x = axis(event, MotionEvent.AXIS_X, 0.45f);
             y = axis(event, MotionEvent.AXIS_Y, 0.45f);
         }

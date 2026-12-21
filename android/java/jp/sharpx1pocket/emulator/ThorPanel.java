@@ -137,6 +137,9 @@ final class ThorPanel extends Presentation {
         LinearLayout commands = addKeyRow(functions);
         addKey(commands, "Space", ' ', true, 48);
         addKey(commands, "Return", '\r', true, 48);
+        LinearLayout escape = addKeyRow(functions);
+        addKey(escape, "Esc", 27, false, 48);
+        addSpacer(escape, 1, KEY_SPACING);
 
         LinearLayout keypad = column();
         page.addView(keypad, new LinearLayout.LayoutParams(0, -2, 3));

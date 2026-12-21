@@ -7,6 +7,19 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 final class PadProfile {
+    enum DpadMode {
+        LINKED("ジョイスティック設定に連動"),
+        KEYPAD("テンキー 2・4・6・8"),
+        CURSOR("カーソルキー"),
+        INDIVIDUAL("個別に割り当て");
+
+        final String label;
+
+        DpadMode(String label) { this.label = label; }
+
+        boolean isPreset() { return this == KEYPAD || this == CURSOR; }
+    }
+
     static final int FUNCTION = 0x100, KEYPAD = 0x200;
     static final int RIGHT = 0x1c, LEFT = 0x1d, UP = 0x1e, DOWN = 0x1f;
     static final Map<Integer, String> BUTTONS = buttons();
@@ -14,10 +27,15 @@ final class PadProfile {
     private final Map<Integer, Integer> bindings = new LinkedHashMap<>();
     boolean joystick;
     boolean swapJoystickButtons;
+    DpadMode dpadMode = DpadMode.LINKED;
 
     PadProfile(SharedPreferences prefs, String title, boolean defaultSwap) {
         joystick = prefs.getBoolean(title + ".joystick", false);
         swapJoystickButtons = prefs.getBoolean(title + ".swapJoystickButtons", defaultSwap);
+        String savedMode = prefs.getString(title + ".dpadMode", "");
+        for (DpadMode mode : DpadMode.values()) {
+            if (mode.name().equals(savedMode)) dpadMode = mode;
+        }
         for (int button : BUTTONS.keySet()) {
             int key = prefs.getInt(title + "." + button, defaultKey(button));
             bindings.put(button, KEYS.containsKey(key) ? key : defaultKey(button));
@@ -26,18 +44,38 @@ final class PadProfile {
 
     static String title(MachineModel model, String media) { return model.id + "." + media; }
 
-    static boolean fixedJoystickButton(int button) {
-        return directionKey(button) != 0 || button == KeyEvent.KEYCODE_BUTTON_A || button == KeyEvent.KEYCODE_BUTTON_B;
+    boolean dpadUsesJoystick() { return joystick && dpadMode == DpadMode.LINKED; }
+
+    boolean usesJoystick(int button) {
+        if (directionKey(button) != 0) return dpadUsesJoystick();
+        return joystick && (button == KeyEvent.KEYCODE_BUTTON_A || button == KeyEvent.KEYCODE_BUTTON_B);
+    }
+
+    boolean canAssign(int button) {
+        return !usesJoystick(button) && (directionKey(button) == 0 || !dpadMode.isPreset());
     }
 
     int key(int button) { return bindings.getOrDefault(button, 0); }
+
+    int dpadKey(int button) {
+        if (dpadMode == DpadMode.CURSOR) return directionKey(button);
+        if (dpadMode != DpadMode.KEYPAD) return key(button);
+        switch (button) {
+            case KeyEvent.KEYCODE_DPAD_UP: return KEYPAD + '8';
+            case KeyEvent.KEYCODE_DPAD_DOWN: return KEYPAD + '2';
+            case KeyEvent.KEYCODE_DPAD_LEFT: return KEYPAD + '4';
+            case KeyEvent.KEYCODE_DPAD_RIGHT: return KEYPAD + '6';
+            default: return 0;
+        }
+    }
 
     void assign(int button, int key) { bindings.put(button, key); }
 
     void save(SharedPreferences prefs, String title) {
         SharedPreferences.Editor edit = prefs.edit().putBoolean(title + ".seen", true)
                 .putBoolean(title + ".joystick", joystick)
-                .putBoolean(title + ".swapJoystickButtons", swapJoystickButtons);
+                .putBoolean(title + ".swapJoystickButtons", swapJoystickButtons)
+                .putString(title + ".dpadMode", dpadMode.name());
         for (Map.Entry<Integer, Integer> entry : bindings.entrySet()) {
             edit.putInt(title + "." + entry.getKey(), entry.getValue());
         }
