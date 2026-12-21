@@ -120,7 +120,15 @@ bool checkCassetteReverseSearch() {
     repeat.command(6, atStart);
     if (repeat.status(atStart) != 1 || (repeat.portB(atStart) & 0x40)) return false;
     repeat.command(2, atStart);
-    return !(repeat.portB(atStart) & 2) && (repeat.portB(atStart + clock / 8) & 2);
+    if ((repeat.portB(atStart) & 2) || !(repeat.portB(atStart + clock / 8) & 2)) return false;
+
+    // Just inside the second recording, skip its own lead-in and reach the first recording.
+    tape.mount(image, 0);
+    tape.command(3, 0);
+    constexpr auto nearStart = 25 * clock / 32;  // Tape time 12.5 s.
+    constexpr auto previousStart = 2 * nearStart;
+    tape.command(6, nearStart);
+    return tape.status(previousStart - 1) == 6 && tape.status(previousStart) == 1;
 }
 
 bool checkFastTapeStopsAtInput() {

@@ -83,6 +83,8 @@ bool Cassette::sampleHigh(std::uint64_t sample) const {
 
 std::uint64_t Cassette::programGap(bool reverse) const {
     constexpr unsigned gapSeconds = 4;
+    // A reverse search just after a recording starts must reach the preceding recording.
+    const auto minimumGapOffset = reverse ? std::uint64_t(sampleRate_) : 0;
     // At a sample boundary, rewind reads the sample before the head.
     const auto first = (reverse ? position_ - 1 : position_) / clockHz_;
     const auto count = reverse ? first + 1 : end_ / clockHz_ - first;
@@ -97,7 +99,7 @@ std::uint64_t Cassette::programGap(bool reverse) const {
             level = nextLevel;
             runStart = distance;
         }
-        if (runStart != 0 && distance - runStart + 1 == gap) {
+        if (runStart != 0 && runStart >= minimumGapOffset && distance - runStart + 1 == gap) {
             return (reverse ? sample : sample + 1) * clockHz_;
         }
     }
