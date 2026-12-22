@@ -7,6 +7,8 @@ x1_roms/
 *.[xX]1
 *.[xX]1[tT]
 *.[dD]88
+# Disk image distributed with the X1Ck game
+!/games/isana-x1/Isana-X1.d88
 *.2[dD]
 *.[tT][aA][pP]
 
