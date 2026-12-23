@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>X1E ブラウザ版</title>
+  <link rel="icon" href="favicon.ico" type="image/x-icon">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>X1E <img class="title-icon" src="favicon.ico" alt="" width="48" height="48"> <span>ブラウザ版</span></h1>
+      <p>X1CkとX1 turbo model 30のソフトを、このブラウザで起動できます。</p>
+    </header>
+    <div class="workspace">
+      <form aria-label="エミュレーターの起動">
+        <div class="model-picker">
+          <label for="model">機種</label>
+          <select id="model">
+            <option value="x1ck">X1Ck (CZ-804C)</option>
+            <option value="turbo30">X1 turbo model 30 (CZ-852C)</option>
+          </select>
+        </div>
+        <h2>起動メディア</h2>
+        <label for="disk">メディア1（<span class="media-device">FD0 / CMT</span>）</label>
+        <div class="file-row">
+          <input id="disk" type="file" accept=".d88,.2d,.tap" aria-describedby="media-privacy">
+          <button type="button" data-clear="disk" aria-label="メディア1の選択を解除">解除</button>
+        </div>
+        <label for="media2">メディア2（<span class="media-device">FD1 / CMT</span>）</label>
+        <div class="file-row">
+          <input id="media2" type="file" accept=".d88,.2d,.tap" aria-describedby="media-privacy">
+          <button type="button" data-clear="media2" aria-label="メディア2の選択を解除">解除</button>
+        </div>
+        <p class="hint">2DのD88・.2dはフロッピーとして装着します。X1CkではTAPも1本装着できます。</p>
+        <p id="media-privacy" class="hint">選択したメディアファイルはアップロードされません。このブラウザで実行するときにのみ読み込まれます。</p>
+        <p class="hint">内蔵の互換IPLと自作フォントを使用します。</p>
+        <p class="hint">ブラウザ版は両機種とも漢字ROMに未対応です。Windows版・Android版のX1Eでは、X1CkとX1 turbo model 30の両方が第1水準漢字ROMに対応しています。X1 turbo model 30は、Windows版で第2水準漢字ROMの追加にも対応しています。</p>
+        <fieldset class="fast-load">
+          <legend>高速読み込み</legend>
+          <label><input id="fast-disk" type="checkbox" autocomplete="off"> FDを高速読み込み</label>
+          <label><input id="fast-tape" type="checkbox" autocomplete="off" checked> カセットを高速読み込み（X1Ck）</label>
+        </fieldset>
+        <button type="submit" id="boot">IPLから起動</button>
+        <p id="status" role="status"></p>
+        <p id="fast-status" class="hint" hidden>高速読み込み中</p>
+      </form>
+      <section class="machine" aria-label="画面と操作">
+        <canvas id="screen" width="640" height="200" tabindex="0" aria-label="エミュレーターの画面"></canvas>
+        <div class="control">
+          <label for="mode">PCキーの割り当て</label>
+          <select id="mode" aria-describedby="key-help">
+            <option value="joystick">ジョイスティック</option>
+            <option value="keyboard">X1キーボード</option>
+          </select>
+        </div>
+        <p id="key-help" class="hint">
+          キーボードで操作するには、まずゲーム画面をクリックしてください。
+          <span id="joystick-help">「ジョイスティック」では、矢印キーが方向入力、ZがAボタン、XがBボタンになります。それ以外の対応キーはX1のキーボード入力として渡ります。</span>
+          <span id="keyboard-help" hidden>「X1キーボード」では、矢印キーやZ・Xを含む対応キーがX1のキーボード入力として渡ります。</span>
+        </p>
+        <div class="pad" aria-label="画面上のジョイスティック">
+          <button type="button" data-key="ArrowLeft" aria-label="左">←</button>
+          <button type="button" data-key="ArrowUp" aria-label="上">↑</button>
+          <button type="button" data-key="ArrowDown" aria-label="下">↓</button>
+          <button type="button" data-key="ArrowRight" aria-label="右">→</button>
+          <button type="button" data-key="KeyZ">A</button>
+          <button type="button" data-key="KeyX">B</button>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
