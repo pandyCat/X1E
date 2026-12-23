@@ -15,6 +15,8 @@ elseif(ANDROID)
     add_library(x1pocket SHARED android/native.cpp)
     target_link_libraries(x1pocket PRIVATE x1core)
     target_link_options(x1pocket PRIVATE -Wl,-z,max-page-size=16384)
+elseif(EMSCRIPTEN)
+    add_subdirectory(web/demo web)
 endif()
 
 include(CTest)

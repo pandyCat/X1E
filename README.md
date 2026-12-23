@@ -17,6 +17,24 @@ X1CkとX1 turbo model 30は、使うソフトに応じて第1水準漢字ROMを�
 - **漢字ROMなし（通常版）**は、X1CkのIPL ROMと通常の文字ROMで起動できます。[通常版D88](games/isana-x1/Isana-X1.d88)
 - **漢字ROMあり（漢字ROM版）**は、第1水準漢字ROMで対戦画面と決着画面の日本語を描画します。[漢字ROM版のリリース](https://github.com/pandyCat/X1E/releases/tag/isana-x1-kanji-v1.0.0) · [漢字ROM版の起動手順](games/isana-x1/README.md#漢字rom版)
 
+### X1Eデモ
+
+[X1Eデモを開く](https://pandycat.github.io/X1E/)と、X1Eのコアで自作タイトル『女船長は酔わない』を遊べます。互換IPLと自作フォントを使用しており、実機BIOSは含まれていません。
+
+デモは [`web/demo/`](web/demo/) で管理します。汎用Web版は独立した入口とビルドターゲットで開発し、エミュレーションコアを共有します。
+
+ローカルでビルドするには、Emscripten SDKを有効にしたシェルでCMake、Ninja、Python、SjASMPlusを使います。SjASMPlusをPATHに追加するか、CMakeの設定時に `-DX1_WEB_SJASMPLUS=<sjasmplusのパス>` を指定してください。
+
+```powershell
+emcmake cmake -S . -B build/wasm -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+cmake --build build/wasm --target x1e_web_demo
+python -m http.server 8765 --bind 127.0.0.1 --directory build/wasm/web/site
+```
+
+[ローカルのデモ](http://127.0.0.1:8765/)でも通常版 `Isana-X1.d88` が自動起動します。矢印キーの左右と **Z**（A）、**X**（B）、または画面上のボタンで操作します。音声は最初の操作で有効になります。
+
+互換IPLはX1CkでのIsana通常版の起動を対象とし、8×8の文字フォントはゲームの英数字と記号を収録しています。[内蔵ファームウェアのライセンス](web/demo/firmware/LICENSE.txt)
+
 ## 主な機能
 
 ### カセットテープとFDDの読み込み高速化

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>女船長は酔わない | X1Eデモ</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="project">X1Eデモ <span>X1Ck</span></p>
+      <h1>女船長は酔わない</h1>
+      <p class="description">X1Eのエミュレーションコアで、自作タイトル「女船長は酔わない」をブラウザで遊べます。互換IPLと自作フォントを使用しており、実機BIOSは含まれていません。</p>
+    </header>
+    <section class="display" aria-label="ゲーム">
+      <canvas id="screen" width="640" height="400" tabindex="0" aria-label="X1Ckのゲーム画面"></canvas>
+      <div class="pad" aria-label="ジョイスティック">
+        <button type="button" data-key="ArrowLeft" aria-label="左">←</button>
+        <button type="button" data-key="ArrowRight" aria-label="右">→</button>
+        <button type="button" data-key="KeyZ">A</button>
+        <button type="button" data-key="KeyX">B</button>
+      </div>
+      <p class="controls"><kbd>←</kbd> <kbd>→</kbd> 札を選択 <kbd>Z</kbd> A <kbd>X</kbd> B</p>
+      <p id="status" role="status">起動しています…</p>
+    </section>
+  </main>
+</body>
+</html>
