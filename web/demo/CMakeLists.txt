@@ -31,6 +31,7 @@ target_link_options(x1e_web_demo PRIVATE
 foreach(asset IN ITEMS index.html app.js style.css)
     configure_file("${asset}" "${web_output}/${asset}" COPYONLY)
 endforeach()
+configure_file("${PROJECT_SOURCE_DIR}/src/x1e.ico" "${web_output}/favicon.ico" COPYONLY)
 configure_file("firmware/LICENSE.txt" "${web_output}/firmware-license.txt" COPYONLY)
 configure_file("${PROJECT_SOURCE_DIR}/games/isana-x1/Isana-X1.d88"
     "${web_output}/Isana-X1.d88" COPYONLY)
