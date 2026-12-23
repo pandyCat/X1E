@@ -15,7 +15,7 @@ X1CkとX1 turbo model 30は、使うソフトに応じて第1水準漢字ROMを�
 [女船長は酔わない](games/isana-x1/README.md)は、女船長イサナと乾杯札で競うX1Ck用の一人用ゲームです。配布ページからD88を入手でき、画面写真と遊び方も確認できます。
 
 - **漢字ROMなし（通常版）**は、X1CkのIPL ROMと通常の文字ROMで起動できます。[通常版D88](games/isana-x1/Isana-X1.d88)
-- **漢字ROMあり（試作版）**は、第1水準漢字ROMで対戦画面と決着画面の日本語を描画します。[試作版D88](games/isana-x1/Isana-X1-Kanji.d88) · [試作版の起動手順](games/isana-x1/README.md#漢字rom試作版)
+- **漢字ROMあり（漢字ROM版）**は、第1水準漢字ROMで対戦画面と決着画面の日本語を描画します。[漢字ROM版のリリース](https://github.com/pandyCat/X1E/releases/tag/isana-x1-kanji-v1.0.0) · [漢字ROM版の起動手順](games/isana-x1/README.md#漢字rom版)
 
 ## 主な機能
 
