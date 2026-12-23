@@ -1,0 +1,99 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+  color: #f0e5d2;
+  background: #491519;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: linear-gradient(155deg, #952e24 0, #692027 45%, #351019 100%);
+}
+
+main {
+  max-width: 49rem;
+  padding: clamp(1rem, 4vw, 3rem);
+  margin: auto;
+}
+
+.project {
+  margin: 0;
+  color: #ffe0b7;
+  font-size: .9rem;
+  letter-spacing: .06em;
+}
+
+.project span {
+  margin-left: .55rem;
+  padding-left: .65rem;
+  border-left: 1px solid #df9b7e;
+}
+
+h1 {
+  margin: .3rem 0 .55rem;
+  font-size: clamp(1.65rem, 5vw, 2.6rem);
+  font-weight: 650;
+}
+
+.description {
+  max-width: 42rem;
+  margin: 0 0 1.4rem;
+  color: #ffe8db;
+  line-height: 1.65;
+}
+
+.display {
+  border: 1px solid #a55f58;
+  border-radius: .75rem;
+  background: #261a1b;
+  padding: 1rem;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background: #090b0c;
+  image-rendering: pixelated;
+}
+
+canvas:focus-visible {
+  outline: 2px solid #d7a467;
+  outline-offset: 3px;
+}
+
+.controls, #status {
+  margin: 1rem 0 0;
+  color: #d1c7b5;
+  font-size: .87rem;
+}
+
+kbd {
+  display: inline-block;
+  min-width: 1.1rem;
+  padding: .12rem .28rem;
+  border: 1px solid #666156;
+  border-radius: .25rem;
+  text-align: center;
+}
+
+button {
+  width: 100%;
+  padding: .65rem;
+  border: 0;
+  border-radius: .35rem;
+  background: #e2ad70;
+  color: #23190e;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.pad {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .45rem;
+  margin-top: .8rem;
+  touch-action: none;
+}
