@@ -1,24 +1,39 @@
 ; SPDX-License-Identifier: 0BSD
-; X1E demo's original X1Ck loader for 2D FD0 system files.
+; X1E's X1Ck loader for 2D system disks and cassette system files.
     ORG $0000
 
 FDC     EQU $0FF8
-BUFFER  EQU $F000
-WORK    EQU $E000
+BUFFER          EQU $FE00
+destination     EQU $FF00
+entry           EQU $FF02
+remaining       EQU $FF04
+sector          EQU $FF06
+side            EQU $FF08
+drive           EQU $FF09
+physical        EQU $FF0A
+tape_checksum   EQU $FF0B
+HANDOFF         EQU $FF10
 
     di
     ld sp,0
-    ld hl,0
-    ld de,WORK
-    ld bc,$1000
-    ldir
-    jp loader
 
-    DISP WORK + $
 loader:
-    ld bc,FDC+4
-    ld a,$80
+    ld hl,display80
+    call init_display          ; Establish a raster for guests that use the IPL's CRTC setup.
+    xor a
+    call select_drive
+    jr z,disk_boot
+    ld bc,$1900
+    ld a,$EB                   ; Ask the sub-CPU if a cassette is inserted.
     out (c),a
+    in a,(c)
+    bit 1,a
+    jp nz,tape_boot
+    ld a,1
+    call select_drive
+    jp nz,failed
+disk_boot:
+    ld bc,FDC+4
     inc c
     in a,(c)                  ; Select double density.
     ld c,FDC & $FF
@@ -29,36 +44,7 @@ loader:
     jp nz,failed
     ld hl,0
     call read_sector
-
-    ld a,(BUFFER)
-    cp 1
-    jp nz,failed
-    ld hl,(BUFFER+$12)
-    ld (remaining),hl
-    ld a,h
-    or l
-    jp z,failed
-    ld de,(BUFFER+$14)
-    ld (destination),de
-    add hl,de
-    jp c,failed
-    ld bc,WORK+1
-    or a
-    sbc hl,bc
-    jp nc,failed
-    add hl,bc
-    ld de,(BUFFER+$16)
-    or a
-    sbc hl,de
-    jp c,failed
-    jp z,failed
-    ld hl,(BUFFER+$14)
-    or a
-    sbc hl,de
-    jp c,.entry_ok
-    jp nz,failed
-.entry_ok:
-    ld (entry),de
+    call validate_header
     ld hl,(BUFFER+$1E)
     ld a,h
     or l
@@ -91,10 +77,61 @@ loader:
     jr nz,.load
 
     call stop_drive
-    ld bc,$1E00               ; Continue executing in upper RAM after switching.
-    out (c),a
+run_program:
+    ; Keep the loader in ROM so the boot program can occupy RAM up to the sector buffer.
+    ld hl,unmap_ipl
+    ld de,HANDOFF
+    ld bc,unmap_end-unmap_ipl
+    ldir
     ld hl,(entry)
+    ld bc,$1E00
+    jp HANDOFF
+unmap_ipl:
+    out (c),a
     jp (hl)
+unmap_end:
+
+select_drive:
+    ld (drive),a
+    or $80
+    ld bc,FDC+4
+    out (c),a
+    ld c,FDC & $FF
+    in a,(c)
+    bit 7,a
+    ret
+
+validate_header:
+    ld a,(BUFFER)
+    cp 1
+    jp nz,failed
+    ld hl,(BUFFER+$12)
+    ld (remaining),hl
+    ld a,h
+    or l
+    jp z,failed
+    ld de,(BUFFER+$14)
+    ld (destination),de
+    add hl,de
+    jp c,failed
+    ld bc,BUFFER+1
+    or a
+    sbc hl,bc
+    jp nc,failed
+    add hl,bc
+    ld de,(BUFFER+$16)
+    or a
+    sbc hl,de
+    jp c,failed
+    jp z,failed
+    ld hl,(BUFFER+$14)
+    or a
+    sbc hl,de
+    jp c,.entry_ok
+    jp nz,failed
+.entry_ok:
+    ld (entry),de
+    ret
 
 ; HL is the zero-based logical sector. Return 256 bytes in BUFFER.
 read_sector:
@@ -115,6 +152,9 @@ read_sector:
       rr l
     ENDR
     ld bc,FDC+4
+    ld d,a
+    ld a,(drive)
+    or d
     or $80
     out (c),a
     ld c,(FDC+1) & $FF
@@ -177,19 +217,8 @@ wait_idle:
     ; Fall through on timeout.
 failed:
     call stop_drive
-    ld hl,display_registers
-    ld bc,$1800
-    xor a
-.register:
-    out (c),a
-    inc c
-    ld d,(hl)
-    out (c),d
-    inc hl
-    dec c
-    inc a
-    cp 10
-    jr nz,.register
+    ld a,1
+    call cassette_command
     ld hl,error_message
     ld bc,$3000
 .message:
@@ -207,6 +236,21 @@ failed:
 .halt:
     halt
 
+init_display:
+    ld bc,$1800
+    xor a
+.register:
+    out (c),a
+    inc c
+    ld d,(hl)
+    out (c),d
+    inc hl
+    dec c
+    inc a
+    cp 10
+    jr nz,.register
+    ret
+
 stop_drive:
     ld bc,FDC
     ld a,$D0
@@ -216,14 +260,9 @@ stop_drive:
     out (c),a
     ret
 
-display_registers: db 113,80,90,$28,31,0,25,28,0,7
-error_message: db "IPL DISK ERROR",0
-destination: dw 0
-entry: dw 0
-remaining: dw 0
-sector: dw 0
-side: db 0
-physical: db 0
-    ENT
+    INCLUDE "cassette.asm"
+
+display80: db 113,80,90,$28,31,0,25,28,0,7
+error_message: db "IPL MEDIA ERROR",0
     ASSERT $ <= $1000
     defs $1000-$,0

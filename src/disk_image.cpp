@@ -67,12 +67,15 @@ DiskImage DiskImage::fromD88(std::span<const Byte> bytes, bool keepImage) {
         const auto end = i + 1 < tracks.size() ? tracks[i + 1].offset : diskSize;
         if (end - pos < sectorHeaderSize) throw std::runtime_error("D88: invalid track extent");
         const auto count = little16(bytes, pos + 4);
-        if (count == 0 || count > (end - pos) / sectorHeaderSize) {
+        const auto possibleHeaders = (end - pos) / sectorHeaderSize;
+        if (count == 0 || (end != diskSize && count > possibleHeaders)) {
             throw std::runtime_error("D88: invalid sector count");
         }
         auto& sectors = disk.tracks_[tracks[i].slot];
-        sectors.reserve(count);
+        sectors.reserve(std::min<std::size_t>(count, possibleHeaders));
         for (unsigned index = 0; index < count; ++index) {
+            // Some images end after a complete sector while the last track still advertises more.
+            if (pos == diskSize) break;
             if (end - pos < sectorHeaderSize || little16(bytes, pos + 4) != count) {
                 throw std::runtime_error("D88: invalid sector header");
             }

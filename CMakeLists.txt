@@ -16,7 +16,7 @@ elseif(ANDROID)
     target_link_libraries(x1pocket PRIVATE x1core)
     target_link_options(x1pocket PRIVATE -Wl,-z,max-page-size=16384)
 elseif(EMSCRIPTEN)
-    add_subdirectory(web/demo web)
+    add_subdirectory(web)
 endif()
 
 include(CTest)

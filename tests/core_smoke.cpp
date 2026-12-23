@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <iostream>
 #include <iterator>
+#include <stdexcept>
 #include <vector>
 
 namespace {
@@ -308,6 +309,37 @@ bool checkFloppyWrite() {
     floppy.output(0x0ffc, 0x80, now);
     floppy.output(status, 0x80, now);
     return floppy.input(data, now + millisecond) == 0x42;
+}
+
+bool checkD88ShortFinalTrack() {
+    constexpr std::size_t header = 0x2b0;
+    constexpr std::size_t sector = 16 + 256;
+    std::vector<x1::Byte> image(header + 2 * sector);
+    image[0x1c] = x1::Byte(image.size());
+    image[0x1d] = x1::Byte(image.size() >> 8);
+    image[0x20] = x1::Byte(header);
+    image[0x21] = x1::Byte(header >> 8);
+    for (unsigned index = 0; index < 2; ++index) {
+        const auto offset = header + index * sector;
+        image[offset + 2] = x1::Byte(index + 1);
+        image[offset + 3] = 1;
+        image[offset + 4] = 14;
+        image[offset + 15] = 1; // 256-byte payload.
+        image[offset + 16] = x1::Byte(0x41 + index);
+    }
+    auto disk = x1::DiskImage::fromD88(image);
+    const auto track = disk.track(0, 0);
+    if (track.size() != 2 || track[1].id != 2 || track[1].data.front() != 0x42) return false;
+
+    image.pop_back();
+    image[0x1c] = x1::Byte(image.size());
+    image[0x1d] = x1::Byte(image.size() >> 8);
+    try {
+        x1::DiskImage::fromD88(image);
+        return false;
+    } catch (const std::runtime_error&) {
+        return true;
+    }
 }
 
 bool checkD88WriteProtection() {
@@ -718,6 +750,10 @@ int main() {
     }
     if (!checkFloppyWrite() || !checkD88WriteProtection()) {
         std::cerr << "Floppy sector writes, aborted transfers or write protection failed\n";
+        return 1;
+    }
+    if (!checkD88ShortFinalTrack()) {
+        std::cerr << "D88 short final track handling failed\n";
         return 1;
     }
     if (!checkIplMapping()) {
