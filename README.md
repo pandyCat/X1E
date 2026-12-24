@@ -21,9 +21,16 @@ Android版では、起動時やフォルダを選んだ直後に「指定フォ�
 - `web/demo/firmware/` の互換ファームウェアは **0BSD** です。[互換ファームウェアの LICENSE](web/demo/firmware/LICENSE.txt)
 - 『女船長は酔わない』の配布 D88、原画・スクリーンショットなどのゲーム画像は **MIT の対象外**です。プロジェクトの写真・動画・アイコンなどの非コード資産も、MIT の対象外です。
 
-## VS Code 開発拡張
+## VS Code 開発拡張（Windows x64）
 
-Windows x64 では、VS Code から Z80 ソースのアセンブル、D88・2D の生成、X1E の起動とデバッグができます。対応する Windows 版 ZIP と VSIX の組み合わせ、およびサンプルの使い方は [X1E Development の導入手順](tools/vscode-x1e/README.md#windows-x64-で導入) を参照してください。
+X1E Development では、X1Ck と X1 turbo model 30 向けの Z80 ソースをアセンブルし、D88・2D の生成、X1E での起動、ソース行デバッグができます。
+
+- [Visual Studio Marketplace で X1E Development を入手](https://marketplace.visualstudio.com/items?itemName=pandycat.x1e-devenv)
+- [デバッグ対応の Windows x64 版 X1E をダウンロード](https://github.com/pandyCat/X1E/releases/download/x1e-devenv-win64-v0.0.7/X1E-Windows-x64-devenv-0.0.7.zip)
+
+ZIP を展開し、VS Code の設定 `x1e.executable` に `x1pocket.exe` のパスを指定します。SjASMPlus と使用する機種の ROM の設定、サンプルの起動手順は Marketplace の拡張ページにあります。
+
+サンプルの起動とデバッグは、[拡張の導入手順](tools/vscode-x1e/README.md#windows-x64-で導入)も参照してください。
 
 ## X1Eを使って新作X1Ck向けゲームを作ってみました
 
