@@ -1,7 +1,7 @@
 {
   "name": "x1e-devenv",
   "displayName": "X1E Development",
-  "version": "0.0.7",
+  "version": "0.0.8",
   "engines": {
     "vscode": "^1.85.0"
   },

@@ -4,15 +4,9 @@ Windows 版 X1E の X1Ck と X1 turbo model 30 で使える Z80 アセンブリ�
 
 ## Windows x64 で導入
 
-次の2ファイルを組み合わせて使います。ローカルの作成先は `out/vscode-x1e/` です。
+1. [Windows x64 用 X1E ZIP をダウンロード](https://github.com/pandyCat/X1E/releases/download/x1e-devenv-win64-v0.0.7/X1E-Windows-x64-devenv-0.0.7.zip)して、任意のフォルダへ展開します。この ZIP は X1E Development 0.0.7 と 0.0.8 に対応しています。[リリースノートと SHA-256](https://github.com/pandyCat/X1E/releases/tag/x1e-devenv-win64-v0.0.7)
+2. VS Code の拡張機能ビューで **X1E Development**（`pandycat.x1e-devenv`）をインストールします。Marketplace からインストール済みの場合は、次の設定に進みます。
 
-| ファイル | 内容 |
-| --- | --- |
-| `X1E-Windows-x64-devenv-0.0.7.zip` | VS Code からの起動・デバッグに対応した `x1pocket.exe`、導入ガイド、LICENSE |
-| `x1e-devenv-0.0.7-win32-x64.vsix` | Windows x64 版 VS Code 用の拡張、サンプル、LICENSE.txt |
-
-1. ZIP を任意のフォルダへ展開します。ここから取り出した `x1pocket.exe` は、VS Code との接続に使う `--debug-stdio` オプションに対応しています。
-2. 通常の VS Code の拡張機能ビューで **Install from VSIX…** を選び、Windows x64 用 VSIX をインストールします。
 3. [SjASMPlus](https://github.com/z00m128/sjasmplus/releases) と、使用する機種の IPL・文字 ROM を手元に用意します。VS Code のユーザー設定に以下のパスを指定します。
 
 | 設定 | 指定するファイル |
@@ -23,7 +17,7 @@ Windows 版 X1E の X1Ck と X1 turbo model 30 で使える Z80 アセンブリ�
 | `x1e.turbo30.iplRom`、`x1e.turbo30.fontRom` | X1 turbo model 30 の 32 KiB IPL/BIOS ROM、8×8 文字 ROM の絶対パス |
 | `x1e.turbo30.font16Rom` | model 30 の 8×16 ANK ROM の絶対パス（任意） |
 
-ZIP と VSIX は、SjASMPlus と ROM を別途用意して使う構成です。この Windows ビルドでは MSVC ランタイムを実行ファイルに静的リンクしています。
+SjASMPlus と ROM は別途用意してください。この Windows ビルドでは MSVC ランタイムを実行ファイルに静的リンクしています。
 
 ### サンプルを起動する
 
@@ -143,7 +137,7 @@ cmake -S . -B build/vscode-dist -G "Visual Studio 17 2022" -A x64 -DCMAKE_MSVC_R
 cmake --build build/vscode-dist --config Release --target x1pocket
 ```
 
-ZIP には `build/vscode-dist/Release/x1pocket.exe` 、この導入ガイド、リポジトリ直下の `LICENSE` を収録します。Windows x64 用 VSIX は拡張のディレクトリで次を実行して作成します。
+ZIP には `build/vscode-dist/Release/x1pocket.exe`、導入ガイド、リポジトリ直下の `LICENSE` を収録します。Windows x64 用 VSIX は拡張のディレクトリで次を実行して作成します。ローカルで検証するときは、拡張機能ビューの **Install from VSIX…** で作成したファイルを選びます。
 
 ```powershell
 npx --yes --package=@vscode/vsce@3.6.2 vsce package --target win32-x64 --no-dependencies --no-rewrite-relative-links
