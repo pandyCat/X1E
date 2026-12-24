@@ -15,6 +15,15 @@ Android版では、起動時やフォルダを選んだ直後に「指定フォ�
 
 **Windows版・Android版では、X1CkとX1 turbo model 30の両方が第1水準漢字ROMに対応しています。** Windows版では `--kanji-dir` で漢字ROM4本のフォルダを指定し、Android版では4本をIPL ROMと文字ROMと同じフォルダに置いて、**（漢字ROM）** が付いたROMセットを選びます。**X1 turbo model 30は、Windows版で第2水準漢字ROMの追加にも対応しています。**
 
+## VS Code 開発拡張（Windows x64）
+
+X1E Development では、X1Ck と X1 turbo model 30 向けの Z80 ソースをアセンブルし、D88・2D の生成、X1E での起動、ソース行デバッグができます。
+
+- [Visual Studio Marketplace で X1E Development を入手](https://marketplace.visualstudio.com/items?itemName=pandycat.x1e-devenv)
+- [デバッグ対応の Windows x64 版 X1E をダウンロード](https://github.com/pandyCat/X1E/releases/download/x1e-devenv-win64-v0.0.7/X1E-Windows-x64-devenv-0.0.7.zip)
+
+ZIP を展開し、VS Code の設定 `x1e.executable` に `x1pocket.exe` のパスを指定します。SjASMPlus と使用する機種の ROM の設定、サンプルの起動手順は Marketplace の拡張ページにあります。
+
 ## X1Eを使って新作X1Ck向けゲームを作ってみました
 
 [女船長は酔わない](games/isana-x1/README.md)は、女船長イサナと乾杯札で競うX1Ck用の一人用ゲームです。配布ページからD88を入手でき、画面写真と遊び方も確認できます。
