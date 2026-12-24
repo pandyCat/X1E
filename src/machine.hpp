@@ -58,7 +58,9 @@ public:
     void mountTape(std::span<const Byte> image, bool boot = true);
     void ejectTape();
     bool mountedTape() const { return cassette_.mounted(); }
-    void runUntil(std::uint64_t cycle);
+    // Return true when execution stops before an instruction at a breakpoint.
+    bool runUntil(std::uint64_t cycle, std::span<const Word> breakpoints = {}, bool skipFirstBreakpoint = false);
+    bool stepInstruction();
     bool runFastLoad(FastLoad mode);
     void pressKey(Byte ascii);
     void pressFunctionKey(unsigned number);
@@ -70,7 +72,9 @@ public:
     std::vector<std::int16_t> takeAudio() { return psg_.takeAudio(cpu_.cycles()); }
     Frame renderFrame() const { return video_.render(cpu_.cycles()); }
     std::string screenText() const { return video_.screenText(); }
+    Byte inspectMemory(Word address, bool mapped) const;
     Word pc() const { return cpu_.pc(); }
+    Z80Registers registers() const { return cpu_.registers(); }
     std::uint64_t cycles() const { return cpu_.cycles(); }
     Model model() const { return model_; }
     bool programStarted() const { return programStarted_; }
@@ -127,6 +131,8 @@ private:
     bool initialAssistArmed_{};
     bool keyboardReply_{};
 
+    bool serviceInterrupt();
+    void executeInstruction();
     Byte read(Word address) override;
     Byte fetchOpcode(Word address) override;
     void write(Word address, Byte value) override;

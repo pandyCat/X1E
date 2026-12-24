@@ -17,6 +17,14 @@ public:
     virtual void output(Word port, Byte value) = 0;
 };
 
+struct Z80Registers {
+    Word af, bc, de, hl, ix, iy, sp;
+    Word alternateAf, alternateBc, alternateDe, alternateHl;
+    Byte i, r;
+    unsigned interruptMode;
+    bool iff1, iff2;
+};
+
 class Z80 {
 public:
     explicit Z80(Bus& bus) : bus_(bus) {}
@@ -25,6 +33,7 @@ public:
     bool interrupt(Byte vector);
     void addWaitCycles(unsigned cycles) { cycles_ += cycles; }
     Word pc() const { return pc_; }
+    Z80Registers registers() const;
     Word hl() const { return Word(h_ << 8 | l_); }
     bool halted() const { return halted_; }
     Byte compareOperand(unsigned code) { return reg(code, hl(), nullptr); }

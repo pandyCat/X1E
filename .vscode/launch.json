@@ -1,0 +1,68 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Run X1E Development Extension",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": [
+        "${workspaceFolder}",
+        "--extensionDevelopmentPath=${workspaceFolder}/tools/vscode-x1e"
+      ]
+    },
+    {
+      "name": "Debug X1E X1Ck Sample",
+      "type": "x1e",
+      "request": "launch",
+      "diskFormat": "d88",
+      "model": "x1ck",
+      "sample": "${input:x1eSample}"
+    },
+    {
+      "name": "Debug X1E X1 turbo model 30 Sample",
+      "type": "x1e",
+      "request": "launch",
+      "model": "turbo30",
+      "diskFormat": "d88",
+      "sample": "${input:x1eSample}"
+    },
+    {
+      "name": "Debug Current Assembly in X1E",
+      "type": "x1e",
+      "request": "launch",
+      "program": "${file}",
+      "model": "x1ck",
+      "diskFormat": "d88"
+    }
+  ],
+  "inputs": [
+    {
+      "id": "x1eSample",
+      "type": "pickString",
+      "description": "X1E sample to debug",
+      "default": "pcg",
+      "options": [
+        {
+          "label": "PCG and PSG",
+          "value": "pcg"
+        },
+        {
+          "label": "Multiple PCG Characters (INCBIN)",
+          "value": "pcg-incbin"
+        },
+        {
+          "label": "Text VRAM and attributes",
+          "value": "text"
+        },
+        {
+          "label": "Graphics VRAM and color planes",
+          "value": "graphics"
+        },
+        {
+          "label": "Joystick input",
+          "value": "joystick"
+        }
+      ]
+    }
+  ]
+}

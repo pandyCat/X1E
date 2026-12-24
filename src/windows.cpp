@@ -11,9 +11,11 @@
 #include <iostream>
 #include <optional>
 #include <span>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -99,6 +101,10 @@ struct WindowState {
     std::exception_ptr failure{};
     x1::FastLoad fastLoad{x1::FastLoad::off};
     std::array<x1::GameKeyMask, 512> gameKeys{};
+    HANDLE debugInput{};
+    std::string debugLine;
+    std::vector<x1::Word> breakpoints;
+    bool discardDebugLine{}, paused{}, hitBreakpoint{}, skipBreakpoint{};
 };
 
 x1::GameKeyMask gameKeyFor(WPARAM key, bool extended) {
@@ -166,10 +172,163 @@ void pollGamepad(HWND window, WindowState& state) {
     updateGameKeys(state);
 }
 
+void debugSnapshot(const WindowState& state, const char* kind, unsigned address = 0,
+    unsigned length = 0, bool mapped = false) {
+    std::ostringstream reply;
+    reply << "X1DBG " << kind << ' ' << (state.paused ? "paused" : "running") << ' '
+        << std::hex << std::setw(4) << std::setfill('0') << state.machine.pc() << ' '
+        << std::dec << state.machine.cycles() << ' ' << (state.hitBreakpoint ? "breakpoint" : "normal") << ' '
+        << std::hex;
+    if (state.breakpoints.empty()) reply << '-';
+    for (const auto breakpoint : state.breakpoints) reply << std::setw(4) << breakpoint;
+    if (length) {
+        reply << ' ';
+        for (unsigned offset = 0; offset < length; ++offset) {
+            reply << std::setw(2) << unsigned(state.machine.inspectMemory(x1::Word(address + offset), mapped));
+        }
+    }
+    std::cout << reply.str() << '\n' << std::flush;
+}
+
+void debugError(const char* message) {
+    std::cout << "X1DBG error " << message << '\n' << std::flush;
+}
+
+void debugRegisters(const WindowState& state) {
+    const auto registers = state.machine.registers();
+    std::ostringstream reply;
+    reply << "X1DBG registers" << std::hex << std::setfill('0')
+        << " AF=" << std::setw(4) << registers.af
+        << " BC=" << std::setw(4) << registers.bc
+        << " DE=" << std::setw(4) << registers.de
+        << " HL=" << std::setw(4) << registers.hl
+        << " IX=" << std::setw(4) << registers.ix
+        << " IY=" << std::setw(4) << registers.iy
+        << " SP=" << std::setw(4) << registers.sp
+        << " AF'=" << std::setw(4) << registers.alternateAf
+        << " BC'=" << std::setw(4) << registers.alternateBc
+        << " DE'=" << std::setw(4) << registers.alternateDe
+        << " HL'=" << std::setw(4) << registers.alternateHl
+        << " I=" << std::setw(2) << unsigned(registers.i)
+        << " R=" << std::setw(2) << unsigned(registers.r)
+        << " IM=" << registers.interruptMode
+        << " IFF1=" << registers.iff1
+        << " IFF2=" << registers.iff2;
+    std::cout << reply.str() << '\n' << std::flush;
+}
+
+void debugCommand(WindowState& state, const std::string& line) {
+    std::istringstream input(line);
+    std::string command, extra;
+    input >> command;
+    unsigned address{}, length{};
+    bool mapped{};
+    if (command == "registers") {
+        if (input >> extra) debugError("Invalid register request");
+        else if (!state.paused) debugError("Pause X1E before reading registers");
+        else debugRegisters(state);
+        return;
+    }
+    if (command == "read") {
+        std::string space;
+        if (!(input >> space >> std::hex >> address >> length) || (input >> extra)
+            || (space != "ram" && space != "cpu") || address >= 0x10000
+            || !length || length > 0x100 || length > 0x10000 - address) {
+            debugError("Invalid memory range or address space");
+            return;
+        }
+        mapped = space == "cpu";
+    } else if (command == "add" || command == "remove") {
+        if (!(input >> std::hex >> address) || (input >> extra) || address >= 0x10000) {
+            debugError("Invalid breakpoint address");
+            return;
+        }
+        const auto found = std::ranges::find(state.breakpoints, x1::Word(address));
+        if (command == "remove") {
+            if (found != state.breakpoints.end()) state.breakpoints.erase(found);
+        } else if (found == state.breakpoints.end()) {
+            if (state.breakpoints.size() >= 64) {
+                debugError("At most 64 breakpoints can be set");
+                return;
+            }
+            state.breakpoints.push_back(x1::Word(address));
+        }
+    } else {
+        if ((input >> extra) || (command != "pause" && command != "resume"
+            && command != "status" && command != "step")) {
+            debugError("Unknown debug command");
+            return;
+        }
+        if (command == "pause") {
+            state.paused = true;
+            state.skipBreakpoint = false;
+        } else if (command == "resume" && state.paused) {
+            state.paused = false;
+            state.skipBreakpoint = std::exchange(state.hitBreakpoint, false);
+            state.updated = Clock::now();
+            state.audioCycle = state.machine.cycles();
+        } else if (command == "step") {
+            if (!state.paused) {
+                debugError("Pause X1E before stepping");
+                return;
+            }
+            if (!state.machine.stepInstruction()) {
+                debugError("The Z80 is halted");
+                return;
+            }
+            state.hitBreakpoint = false;
+            state.audioCycle = state.machine.cycles();
+            state.machine.takeAudio();
+        }
+    }
+
+    debugSnapshot(state, "ok", address, length, mapped);
+}
+
+void pollDebug(WindowState& state) {
+    if (!state.debugInput) return;
+    DWORD waiting{}, count{};
+    std::array<char, 512> bytes{};
+    if (!PeekNamedPipe(state.debugInput, nullptr, 0, nullptr, &waiting, nullptr)) {
+        state.debugInput = nullptr;
+        state.breakpoints.clear();
+        state.paused = state.hitBreakpoint = state.skipBreakpoint = false;
+        state.audioCycle = state.machine.cycles();
+        state.updated = Clock::now();
+        return;
+    }
+    if (!waiting || !ReadFile(state.debugInput, bytes.data(),
+        std::min(waiting, DWORD(bytes.size())), &count, nullptr)) return;
+    for (const auto byte : std::span(bytes).first(count)) {
+        if (byte == '\n') {
+            if (!state.discardDebugLine) debugCommand(state, state.debugLine);
+            else std::cout << "X1DBG error Debug command too long\n" << std::flush;
+            state.debugLine.clear();
+            state.discardDebugLine = false;
+        } else if (state.debugLine.size() == 128) {
+            state.discardDebugLine = true;
+        } else if (!state.discardDebugLine) {
+            state.debugLine += byte;
+        }
+    }
+}
+
+void advanceWindow(WindowState& state, std::uint64_t cycle) {
+    if (cycle <= state.machine.cycles()) return;
+    if (!state.machine.runUntil(cycle, state.breakpoints, std::exchange(state.skipBreakpoint, false))) return;
+    state.paused = state.hitBreakpoint = true;
+    state.audioCycle = state.machine.cycles();
+    debugSnapshot(state, "stop");
+}
+
 void queueAudio(HWND window, WindowState& state, unsigned count) {
     for (unsigned i = 0; i < count; ++i) {
+        if (state.paused) {
+            state.audio.submit(std::vector<std::int16_t>(x1::Psg::sampleRate * frameMilliseconds / 1000));
+            continue;
+        }
         pollGamepad(window, state);
-        if (state.machine.runFastLoad(state.fastLoad)) {
+        if (state.breakpoints.empty() && state.machine.runFastLoad(state.fastLoad)) {
             state.audioCycle = state.machine.cycles();
             // Keep the host audio queue paced while skipping the loader's audio.
             state.audio.submit(std::vector<std::int16_t>(x1::Psg::sampleRate * frameMilliseconds / 1000));
@@ -177,7 +336,7 @@ void queueAudio(HWND window, WindowState& state, unsigned count) {
         }
         state.machine.enableAudio();
         state.audioCycle += x1::Machine::clockHz * frameMilliseconds / 1000;
-        state.machine.runUntil(state.audioCycle);
+        advanceWindow(state, state.audioCycle);
         state.audio.submit(state.machine.takeAudio());
     }
 }
@@ -201,14 +360,15 @@ LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
     case WM_TIMER:
         if (!state || wParam != frameTimer) break;
         try {
-            if (!state->audio.active()) {
+            pollDebug(*state);
+            if (!state->paused && !state->audio.active()) {
                 pollGamepad(window, *state);
                 const auto now = Clock::now();
                 const auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(now - state->updated);
                 state->updated = now;
-                if (!state->machine.runFastLoad(state->fastLoad)) {
+                if (!state->breakpoints.empty() || !state->machine.runFastLoad(state->fastLoad)) {
                     const auto micros = std::min<std::int64_t>(elapsed.count(), 100'000);
-                    state->machine.runUntil(state->machine.cycles() + micros * (x1::Machine::clockHz / 1'000'000));
+                    advanceWindow(*state, state->machine.cycles() + micros * (x1::Machine::clockHz / 1'000'000));
                 }
             }
             state->frame = state->machine.renderFrame();
@@ -271,7 +431,7 @@ LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
     return DefWindowProcW(window, message, wParam, lParam);
 }
 
-void showWindow(x1::Machine& machine, x1::FastLoad fastLoad) {
+void showWindow(x1::Machine& machine, x1::FastLoad fastLoad, bool debugStdio, bool debugPaused) {
     constexpr wchar_t windowClass[] = L"SharpX1PocketIpl";
     const auto instance = GetModuleHandleW(nullptr);
     WNDCLASSEXW description{};
@@ -289,6 +449,8 @@ void showWindow(x1::Machine& machine, x1::FastLoad fastLoad) {
     AdjustWindowRect(&size, WS_OVERLAPPEDWINDOW, FALSE);
     WindowState state{machine, machine.renderFrame(), Clock::now()};
     state.fastLoad = fastLoad;
+    if (debugStdio) state.debugInput = GetStdHandle(STD_INPUT_HANDLE);
+    state.paused = debugPaused;
     const auto title = machine.model() == x1::Model::turbo30 ? L"X1E - X1 turbo model 30 (CZ-852C)"
         : L"X1E - X1Ck (CZ-804C)";
     const auto window = CreateWindowW(windowClass, title,
@@ -300,6 +462,8 @@ void showWindow(x1::Machine& machine, x1::FastLoad fastLoad) {
         throw std::runtime_error("Cannot start the emulation timer");
     }
     ShowWindow(window, SW_SHOWNORMAL);
+    // A debug launcher may hide the console via STARTUPINFO, which also affects the first ShowWindow.
+    if (debugStdio && !IsWindowVisible(window)) ShowWindow(window, SW_SHOW);
     if (state.audio.open(window)) {
         state.audioCycle = machine.cycles();
         try {
@@ -331,7 +495,7 @@ void usage() {
         "       [--disk <image.d88 or image.2d>] [--real-time-disk]\n"
         "       [--disk1 <image.d88 or image.2d for drive 1>]\n"
         "       [--tape <image.tap>] [--real-time-tape]\n"
-        "       [--text] [--screenshot <file.bmp>] [--seconds <1-600>]\n"
+        "       [--debug-stdio] [--debug-paused] [--text] [--screenshot <file.bmp>] [--seconds <1-600>]\n"
         "Without --text or --screenshot, opens the emulator window.\n";
 }
 }
@@ -340,13 +504,21 @@ int wmain(int argc, wchar_t** argv) {
     try {
         fs::path iplPath, fontPath, font16Path, kanjiDirectory, kanjiLevel2Path, diskPath, disk1Path, tapePath, screenshot;
         auto model = x1::Model::x1ck;
-        bool dumpText = false, realTimeDisk = false, realTimeTape = false;
+        bool dumpText = false, realTimeDisk = false, realTimeTape = false, debugStdio = false, debugPaused = false;
         unsigned seconds = 8;
         for (int i = 1; i < argc; ++i) {
             const std::wstring_view arg = argv[i];
             if (arg == L"--help" || arg == L"-h") {
                 usage();
                 return 0;
+            }
+            if (arg == L"--debug-paused") {
+                debugPaused = debugStdio = true;
+                continue;
+            }
+            if (arg == L"--debug-stdio") {
+                debugStdio = true;
+                continue;
             }
             if (arg == L"--text") {
                 dumpText = true;
@@ -391,6 +563,11 @@ int wmain(int argc, wchar_t** argv) {
                 seconds = unsigned(parsed);
             }
         }
+        if (debugStdio && (dumpText || !screenshot.empty()
+            || GetFileType(GetStdHandle(STD_INPUT_HANDLE)) != FILE_TYPE_PIPE
+            || GetFileType(GetStdHandle(STD_OUTPUT_HANDLE)) != FILE_TYPE_PIPE)) {
+            throw std::invalid_argument("--debug-stdio requires a window and piped stdin/stdout");
+        }
         if (iplPath.empty() || fontPath.empty()) {
             usage();
             return 2;
@@ -433,7 +610,7 @@ int wmain(int argc, wchar_t** argv) {
             } else if (!diskPath.empty() && !realTimeDisk) {
                 fastLoad = x1::FastLoad::disk;
             }
-            showWindow(machine, fastLoad);
+            showWindow(machine, fastLoad, debugStdio, debugPaused);
             return 0;
         }
         machine.runUntil(std::uint64_t(seconds) * x1::Machine::clockHz);

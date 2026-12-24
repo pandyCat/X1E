@@ -11,6 +11,13 @@ constexpr Byte high(Word value) { return Byte(value >> 8); }
 constexpr Byte low(Word value) { return Byte(value); }
 }
 
+Z80Registers Z80::registers() const {
+    return {word(a_, f_), word(b_, c_), word(d_, e_), hl(), ix_, iy_, sp_,
+        word(alternateA_, alternateF_), word(alternateB_, alternateC_),
+        word(alternateD_, alternateE_), word(alternateH_, alternateL_),
+        i_, r_, interruptMode_, iff1_, iff2_};
+}
+
 Byte Z80::nextByte() { return bus_.read(pc_++); }
 
 Byte Z80::nextOpcode() {

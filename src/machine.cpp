@@ -1,5 +1,6 @@
 #include "machine.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <stdexcept>
 #include <utility>
@@ -60,38 +61,61 @@ void Machine::startInputAssist() {
     inputAssist_->keyboardInterruptEnabled = interruptVector_ != 0;
 }
 
-void Machine::runUntil(std::uint64_t cycle) {
+bool Machine::runUntil(std::uint64_t cycle, std::span<const Word> breakpoints, bool skipFirstBreakpoint) {
     while (cpu_.cycles() < cycle) {
-        if (keyReleaseCycle_ && cpu_.cycles() >= keyReleaseCycle_) {
-            keyReleaseCycle_ = 0;
-            keyInterrupt_ = interruptVector_ != 0;
-        }
-        if (interruptVector_ && (keyInterrupt_ || !keyStates_.empty()) && subReply_.empty()
-            && cpu_.interrupt(interruptVector_)) {
-            queueKeyReply();
+        if (serviceInterrupt()) {
+            skipFirstBreakpoint = false;
             continue;
         }
-        if (inputAssist_ && programStarted_ && !cpu_.halted()) {
-            const auto address = pc();
-            const auto opcode = read(address);
-            const auto operand = read(Word(address + 1));
-            Byte compared{};
-            if (opcode >= 0xb8 && opcode < 0xbf) compared = cpu_.compareOperand(opcode & 7);
-            else if (opcode == 0xed && (operand & 0xe7) == 0xa1) compared = read(cpu_.hl());
-            inputAssist_->instruction(opcode, operand, read(Word(address + 2)), cpu_.hl(), compared);
+        if (!skipFirstBreakpoint && !breakpoints.empty() && !cpu_.halted()
+            && std::ranges::find(breakpoints, pc()) != breakpoints.end()) return true;
+        skipFirstBreakpoint = false;
+        executeInstruction();
+    }
+    return false;
+}
+
+bool Machine::stepInstruction() {
+    serviceInterrupt();
+    if (cpu_.halted()) return false;
+    executeInstruction();
+    return true;
+}
+
+bool Machine::serviceInterrupt() {
+    if (keyReleaseCycle_ && cpu_.cycles() >= keyReleaseCycle_) {
+        keyReleaseCycle_ = 0;
+        keyInterrupt_ = interruptVector_ != 0;
+    }
+    if (interruptVector_ && (keyInterrupt_ || !keyStates_.empty()) && subReply_.empty()
+        && cpu_.interrupt(interruptVector_)) {
+        queueKeyReply();
+        return true;
+    }
+    return false;
+}
+
+void Machine::executeInstruction() {
+    if (inputAssist_ && programStarted_ && !cpu_.halted()) {
+        const auto address = pc();
+        const auto opcode = read(address);
+        const auto operand = read(Word(address + 1));
+        Byte compared{};
+        if (opcode >= 0xb8 && opcode < 0xbf) compared = cpu_.compareOperand(opcode & 7);
+        else if (opcode == 0xed && (operand & 0xe7) == 0xa1) compared = read(cpu_.hl());
+        inputAssist_->instruction(opcode, operand, read(Word(address + 2)), cpu_.hl(), compared);
+    }
+    cpu_.step();
+    if (!programStarted_ && bootMediaRead_ && !iplEnabled_) {
+        programStarted_ = true;
+        if (initialAssistArmed_) {
+            startInputAssist();
+            initialAssistDeadline_ = cycles() + initialInputAssistCycles;
         }
-        cpu_.step();
-        if (!programStarted_ && bootMediaRead_ && !iplEnabled_) {
-            programStarted_ = true;
-            if (initialAssistArmed_) {
-                startInputAssist();
-                initialAssistDeadline_ = cycles() + initialInputAssistCycles;
-            }
-        }
-        if (initialAssistDeadline_ && (cycles() >= initialAssistDeadline_
-            || inputAssist_->hasControlEvidence())) {
-            initialAssistResult_ = finishInputAssist();
-        }
+    }
+    if (initialAssistDeadline_ && (cycles() >= initialAssistDeadline_
+        || inputAssist_->hasControlEvidence())) {
+        initialAssistResult_ = finishInputAssist();
     }
 }
 
@@ -191,8 +215,10 @@ void Machine::holdKey(Key key) {
     keyStates_.push_back(key);
 }
 
-Byte Machine::read(Word address) {
-    if (iplEnabled_ && address < 0x8000) {
+Byte Machine::read(Word address) { return inspectMemory(address, true); }
+
+Byte Machine::inspectMemory(Word address, bool mapped) const {
+    if (mapped && iplEnabled_ && address < 0x8000) {
         return ipl_[address & (ipl_.size() - 1)];
     }
     return ram_[address];

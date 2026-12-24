@@ -15,6 +15,16 @@ Android版では、起動時やフォルダを選んだ直後に「指定フォ�
 
 **Windows版・Android版では、X1CkとX1 turbo model 30の両方が第1水準漢字ROMに対応しています。** Windows版では `--kanji-dir` で漢字ROM4本のフォルダを指定し、Android版では4本をIPL ROMと文字ROMと同じフォルダに置いて、**（漢字ROM）** が付いたROMセットを選びます。**X1 turbo model 30は、Windows版で第2水準漢字ROMの追加にも対応しています。**
 
+## ライセンス
+
+- X1E 本体と VS Code 開発拡張のソースコードは、同梱のサンプルプログラムのソースを含めて **MIT** です。[LICENSE](LICENSE)
+- `web/demo/firmware/` の互換ファームウェアは **0BSD** です。[互換ファームウェアの LICENSE](web/demo/firmware/LICENSE.txt)
+- 『女船長は酔わない』の配布 D88、原画・スクリーンショットなどのゲーム画像は **MIT の対象外**です。プロジェクトの写真・動画・アイコンなどの非コード資産も、MIT の対象外です。
+
+## VS Code 開発拡張
+
+Windows x64 では、VS Code から Z80 ソースのアセンブル、D88・2D の生成、X1E の起動とデバッグができます。対応する Windows 版 ZIP と VSIX の組み合わせ、およびサンプルの使い方は [X1E Development の導入手順](tools/vscode-x1e/README.md#windows-x64-で導入) を参照してください。
+
 ## X1Eを使って新作X1Ck向けゲームを作ってみました
 
 [女船長は酔わない](games/isana-x1/README.md)は、女船長イサナと乾杯札で競うX1Ck用の一人用ゲームです。配布ページからD88を入手でき、画面写真と遊び方も確認できます。

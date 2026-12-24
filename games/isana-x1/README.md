@@ -6,6 +6,8 @@
 
 ![タイトル画面。月明かりの船室でイサナが待ち、Aで対戦、Bで遊び方を開ける](screenshots/01-title.png)
 
+このページに掲載しているゲームの D88 と画像は、X1E 本体および開発拡張の MIT ライセンスの対象外です。[X1E のライセンス範囲](../../README.md#ライセンス)
+
 ## ダウンロードと起動
 
 - **通常版 v1.0.0（漢字ROM不要）** [Isana-X1.d88をダウンロード](https://github.com/pandyCat/X1E/releases/download/isana-x1-kanji-v1.0.0/Isana-X1.d88)

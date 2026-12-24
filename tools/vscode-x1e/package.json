@@ -1,0 +1,225 @@
+{
+  "name": "x1e-devenv",
+  "displayName": "X1E Development",
+  "version": "0.0.7",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "main": "./extension.js",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    }
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "x1e.buildSample",
+        "title": "X1E: Build Sample"
+      },
+      {
+        "command": "x1e.runSample",
+        "title": "X1E: Build and Run Sample"
+      },
+      {
+        "command": "x1e.memoryViewer",
+        "title": "X1E: Open Memory Viewer"
+      },
+      {
+        "title": "X1E: Build and Debug Sample",
+        "command": "x1e.debugSample"
+      },
+      {
+        "command": "x1e.openSampleSource",
+        "title": "X1E: Open Sample Source"
+      },
+      {
+        "command": "x1e.debugSampleSource",
+        "title": "X1E: Debug Sample Source"
+      },
+      {
+        "command": "x1e.exportPcgBinary",
+        "title": "X1E: Export PCG Binary"
+      }
+    ],
+    "configuration": {
+      "title": "X1E Development",
+      "properties": {
+        "x1e.assembler": {
+          "type": "string",
+          "default": "sjasmplus",
+          "scope": "machine",
+          "description": "SjASMPlus executable path or command on PATH."
+        },
+        "x1e.executable": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Absolute path to the Windows X1E executable."
+        },
+        "x1e.iplRom": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Absolute path to the X1Ck IPL ROM."
+        },
+        "x1e.fontRom": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Absolute path to the X1Ck 8x8 font ROM."
+        },
+        "x1e.turbo30.iplRom": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Absolute path to the X1 turbo model 30 IPL/BIOS ROM (32 KiB)."
+        },
+        "x1e.turbo30.fontRom": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Absolute path to the X1 turbo model 30 8x8 font ROM."
+        },
+        "x1e.turbo30.font16Rom": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Optional absolute path to the X1 turbo model 30 8x16 ANK ROM."
+        }
+      }
+    },
+    "customEditors": [
+      {
+        "priority": "default",
+        "selector": [
+          {
+            "filenamePattern": "*.x1pcg"
+          }
+        ],
+        "viewType": "x1e.pcg",
+        "displayName": "X1 PCG Editor"
+      }
+    ],
+    "languages": [
+      {
+        "id": "x1e-z80",
+        "filenamePatterns": [
+          "**/vscode-x1e/sample/*.asm",
+          "**/vscode-x1e/sample/screen.inc",
+          "**/pandycat.x1e-devenv-*/sample/*.asm",
+          "**/pandycat.x1e-devenv-*/sample/screen.inc",
+          "**/vscode-x1e/sample/pcg-loader.inc",
+          "**/pandycat.x1e-devenv-*/sample/pcg-loader.inc"
+        ],
+        "aliases": [
+          "X1E Z80 Assembly"
+        ],
+        "extensions": [
+          ".asm"
+        ]
+      }
+    ],
+    "breakpoints": [
+      {
+        "language": "x1e-z80"
+      }
+    ],
+    "debuggers": [
+      {
+        "initialConfigurations": [
+          {
+            "name": "Debug Current Assembly in X1E",
+            "type": "x1e",
+            "request": "launch",
+            "program": "${file}",
+            "model": "x1ck",
+            "diskFormat": "d88"
+          },
+          {
+            "name": "Debug X1E X1Ck Sample",
+            "type": "x1e",
+            "request": "launch",
+            "diskFormat": "d88",
+            "model": "x1ck"
+          },
+          {
+            "name": "Debug X1E X1 turbo model 30 Sample",
+            "type": "x1e",
+            "request": "launch",
+            "model": "turbo30",
+            "diskFormat": "d88"
+          }
+        ],
+        "type": "x1e",
+        "configurationAttributes": {
+          "launch": {
+            "properties": {
+              "diskFormat": {
+                "description": "Disk format used to IPL boot the X1E sample.",
+                "enum": [
+                  "d88",
+                  "2d"
+                ],
+                "type": "string",
+                "default": "d88"
+              },
+              "model": {
+                "type": "string",
+                "enum": [
+                  "x1ck",
+                  "turbo30"
+                ],
+                "default": "x1ck",
+                "description": "Target machine: X1Ck or X1 turbo model 30."
+              },
+              "sample": {
+                "type": "string",
+                "default": "pcg",
+                "description": "Sample program: pcg, pcg-incbin, text, graphics or joystick."
+              },
+              "program": {
+                "type": "string",
+                "description": "SjASMPlus source file to assemble. Paths may be absolute or relative to the workspace folder."
+              },
+              "entryPoint": {
+                "type": "string",
+                "description": "Optional IPL entry symbol or hexadecimal address. Defaults to the lowest address emitted by the assembler."
+              }
+            }
+          }
+        },
+        "label": "X1E",
+        "languages": [
+          "x1e-z80"
+        ]
+      }
+    ]
+  },
+  "activationEvents": [
+    "onDebugResolve:x1e"
+  ],
+  "publisher": "pandycat",
+  "description": "Build and debug SHARP X1 programs with X1E.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/pandyCat/X1E.git",
+    "directory": "tools/vscode-x1e"
+  },
+  "extensionKind": [
+    "ui"
+  ],
+  "files": [
+    "*.js",
+    "pcg-editor/*.js",
+    "pcg-editor/*.css",
+    "sample/*.asm",
+    "sample/*.inc",
+    "sample/*.x1pcg",
+    "README.md",
+    "icon.png",
+    "LICENSE.txt"
+  ],
+  "icon": "icon.png",
+  "license": "SEE LICENSE IN LICENSE.txt"
+}
