@@ -6,7 +6,7 @@ X1Eは、シャープ X1シリーズの個人開発の非公式エミュレー�
 - Android版は、起動画面でGitHub Releasesの更新を確認し、アプリから新版をダウンロードして上書きインストールできます。
 
 <p>
-  <img src="docs/images/x1e_on_vert.png" width="360" alt="シャープX1を思わせる赤い筐体のAYANEO POCKET VERTでX1Eを動かしている写真"><br>
+  <img src="docs/images/x1e_on_vert.jpg" width="360" alt="シャープX1を思わせる赤い筐体のAYANEO POCKET VERTでX1Eを動かしている写真"><br>
   <em>X1E on AYANEO POCKET VERT</em>
 </p>
 
