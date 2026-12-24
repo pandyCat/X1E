@@ -142,3 +142,47 @@ ZIP には `build/vscode-dist/Release/x1pocket.exe`、導入ガイド、リポ�
 ```powershell
 npx --yes --package=@vscode/vsce@3.6.2 vsce package --target win32-x64 --no-dependencies --no-rewrite-relative-links
 ```
+
+## main を vscode-devenv に取り込む
+
+X1E リポジトリのルートで `git remote get-url origin` と `git status --short --branch` を実行します。`origin` が `https://github.com/pandyCat/X1E.git` を指し、作業ツリーがクリーンであることを確認してから取り込みます。
+
+```powershell
+git switch vscode-devenv
+git fetch origin main
+git log --oneline HEAD..origin/main
+git diff --stat HEAD...origin/main
+git merge --no-edit origin/main
+```
+
+競合したら `git status` で対象を確認し、両ブランチで必要な変更を残します。解消したファイルを `git add` し、`git diff --cached --check` を通してから `git merge --continue` でマージを完了します。最後に `git status --short --branch` と `git log -1 --oneline` で作業ツリーと取り込み結果を確認します。プッシュは検証結果を確認したうえで、指示があったときに行います。
+
+### Windows Release の CTest
+
+Visual Studio 2022 の C++ 開発環境で、ローカルのテスト用 ROM・メディアを指定して Release の全ターゲットをビルドします。`X1_TEST_ROM_ROOT` は作業用リポジトリと同じ親フォルダにある `x1e/x1_roms` を使う例です。
+
+```powershell
+$testRomRoot = (Resolve-Path -LiteralPath '../x1e/x1_roms').Path
+cmake -S . -B build/vscode-dist -G "Visual Studio 17 2022" -A x64 -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DBUILD_TESTING=ON "-DX1_TEST_ROM_ROOT=$testRomRoot"
+cmake --build build/vscode-dist --config Release
+ctest --test-dir build/vscode-dist -C Release --output-on-failure
+```
+
+CTest の合格件数と失敗の有無を記録します。登録されるテストはローカルの ROM・メディアに依存します。`ctest --test-dir build/vscode-dist -C Release -N` で登録内容を確認し、実行できなかった項目があれば記録します。
+
+### VS Code で両機種を確認する
+
+取り込み後のソースから拡張を起動するか、上記の手順で検証用 VSIX を作成してインストールします。`x1e.executable` を今回ビルドした `build/vscode-dist/Release/x1pocket.exe` の絶対パスに設定し、[導入手順](#windows-x64-で導入)に従って SjASMPlus と両機種の IPL・文字 ROM を設定します。
+
+| 機種 | 選ぶディスク形式 |
+| --- | --- |
+| X1Ck | `d88` |
+| X1 turbo model 30 | `2d` |
+
+以下を両方の組み合わせで確認します。
+
+1. **X1E: Build and Run Sample** で **PCG and PSG**、機種、ディスク形式を選びます。X1E が IPL 起動し、`X1E SAMPLE BOOT OK` と PCG 一覧が表示されることを確認します。起動確認後は X1E のウィンドウを閉じます。
+2. **X1E: Open Sample Source** で **PCG and PSG** の `boot.asm` を開き、4行目の `di` に **F9** でブレークポイントを置きます。**X1E: Debug Sample Source** で同じ機種と形式を選び、4行目が表示され、PC が `$2000` で停止することを確認します。
+3. **F11** を1回ずつ押し、停止行が5行目、6行目に進むことを確認します。**変数 → CPU** で、PC が順に `$2001`、`$2004` となり、`ld sp,$E000` 実行後に SP が `$E000` と表示されることを確認します。
+
+取り込んだ `main` のコミット、CTest の結果、機種ごとの起動とデバッグの結果を記録します。
