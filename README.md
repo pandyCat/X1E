@@ -5,6 +5,11 @@ X1Eは、シャープ X1シリーズの個人開発の非公式エミュレー�
 - AYN Thorでは、内蔵下画面にメディア情報とタッチキーを表示します。クイックキーのSpaceの下にEscがあり、QWERTYの最下段でSpace・Return・Backspaceを入力できます。Retroid Pocket 5では本体の一画面で動作します。
 - Android版は、起動画面でGitHub Releasesの更新を確認し、アプリから新版をダウンロードして上書きインストールできます。
 
+<p>
+  <img src="docs/images/x1e_on_vert.png" width="360" alt="シャープX1を思わせる赤い筐体のAYANEO POCKET VERTでX1Eを動かしている写真"><br>
+  <em>X1E on AYANEO POCKET VERT</em>
+</p>
+
 利用には対応するROMと、起動するディスクまたはテープのイメージが必要です。
 Android版では、起動時やフォルダを選んだ直後に「指定フォルダ内をチェック中…」と表示されます。検索が終わると、ROMセットと起動メディアを選べるようになります。
 
