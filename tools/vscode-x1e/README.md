@@ -1,6 +1,8 @@
 # X1E Development for VS Code
 
-Windows 版 X1E の X1Ck と X1 turbo model 30 で使える Z80 アセンブリのサンプル集です。各サンプルは両機種で同じソースとディスクを使います。
+X1E Development は、Windows 版の SHARP X1 エミュレーター「X1E」と連携し、VS Code で X1 向けのゲームやプログラムを新規開発できる拡張機能です。Z80 アセンブリで書いたコードをビルドして起動用ディスクイメージを作成し、X1Ck や X1 turbo model 30 での動作確認とデバッグまで行えます。
+
+同梱サンプルを起点に、PCG によるキャラクター表示や PSG によるサウンドを試しながら、自分のプログラムを作り始められます。
 
 ## Windows x64 で導入
 
