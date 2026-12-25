@@ -101,7 +101,6 @@ show_pcg:
     out (c),a
     set 4,b
     inc bc
-    inc bc
     inc e
     dec d
     jr nz,.tile
@@ -115,7 +114,7 @@ show_pcg:
     INCLUDE "pcg-loader.inc"
 
 column_labels:
-    DB "0 1 2 3 4 5 6 7 8 9 A B C D E F",0
+    DB "0123456789ABCDEF",0
 glyphs:
     INCBIN "sample.pcg.bin"
 
