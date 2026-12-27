@@ -4,9 +4,17 @@ import android.content.ContentResolver;
 import android.database.Cursor;
 import android.net.Uri;
 import android.provider.DocumentsContract;
+import android.util.AtomicFile;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.FileNotFoundException;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.io.InputStream;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -61,6 +69,8 @@ final class MediaFolder {
                     throw new IOException(label + " のサイズが正しくありません");
                 }
                 return data.toByteArray();
+            } catch (FileNotFoundException | SecurityException | IllegalArgumentException error) {
+                throw new IOException(label + " を開けません。ファイルを確認し、必要ならフォルダを選び直してください。", error);
             }
         }
 
@@ -133,14 +143,71 @@ final class MediaFolder {
         return matches;
     }
 
-    static MediaFolder scan(ContentResolver resolver, Uri tree) throws IOException {
-        MediaFolder folder = new MediaFolder();
+    private static final int INDEX_VERSION = 1;
+
+    static final class Index {
+        final Uri tree;
+        final MediaFolder folder;
+
+        Index(Uri tree, MediaFolder folder) {
+            this.tree = tree;
+            this.folder = folder;
+        }
+    }
+
+    static boolean isAvailable(ContentResolver resolver, Uri tree) {
+        try {
+            Uri root = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
+            String[] columns = {DocumentsContract.Document.COLUMN_MIME_TYPE};
+            try (Cursor cursor = resolver.query(root, columns, null, null, null)) {
+                return cursor != null && cursor.moveToFirst()
+                        && DocumentsContract.Document.MIME_TYPE_DIR.equals(cursor.getString(0));
+            }
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
+    }
+
+    static Index load(AtomicFile file, ContentResolver resolver) throws IOException, JSONException {
+        JSONObject index = new JSONObject(new String(file.readFully(), StandardCharsets.UTF_8));
+        if (index.getInt("version") != INDEX_VERSION) throw new IOException("Unsupported media index version");
+        Uri tree = Uri.parse(index.getString("tree"));
+        MediaFolder folder = isAvailable(resolver, tree) ? fromDirectories(tree, index.getJSONArray("directories")) : null;
+        return new Index(tree, folder);
+    }
+
+    static MediaFolder scan(ContentResolver resolver, Uri tree, AtomicFile file) throws IOException, JSONException {
+        JSONArray directories = new JSONArray();
         ArrayDeque<Directory> pending = new ArrayDeque<>();
         Set<String> visited = new HashSet<>();
         pending.add(new Directory(DocumentsContract.getTreeDocumentId(tree), "", 0));
         while (!pending.isEmpty()) {
             Directory directory = pending.removeFirst();
-            if (visited.add(directory.id)) folder.scanDirectory(resolver, tree, directory, pending);
+            if (visited.add(directory.id)) {
+                directories.put(new JSONObject().put("path", directory.path).put("depth", directory.depth)
+                        .put("files", readDirectory(resolver, tree, directory, pending)));
+            }
+        }
+        MediaFolder folder = fromDirectories(tree, directories);
+        JSONObject index = new JSONObject().put("version", INDEX_VERSION).put("tree", tree.toString())
+                .put("directories", directories);
+        FileOutputStream output = file.startWrite();
+        try {
+            output.write(index.toString().getBytes(StandardCharsets.UTF_8));
+            file.finishWrite(output);
+        } catch (IOException | RuntimeException error) {
+            file.failWrite(output);
+            throw error;
+        }
+        return folder;
+    }
+
+    private static MediaFolder fromDirectories(Uri tree, JSONArray directories) throws JSONException {
+        MediaFolder folder = new MediaFolder();
+        for (int i = 0; i < directories.length(); i++) {
+            JSONObject directory = directories.getJSONObject(i);
+            folder.addDirectory(tree, directory.getString("path"), directory.getInt("depth"),
+                    directory.getJSONArray("files"));
         }
         folder.roms.sort(Comparator.comparing(rom -> rom.name, String.CASE_INSENSITIVE_ORDER));
         folder.disks.sort(Comparator.comparing(disk -> disk.label, String.CASE_INSENSITIVE_ORDER));
@@ -148,52 +215,64 @@ final class MediaFolder {
         return folder;
     }
 
-    private void scanDirectory(ContentResolver resolver, Uri tree, Directory directory,
+    private static JSONArray readDirectory(ContentResolver resolver, Uri tree, Directory directory,
                                ArrayDeque<Directory> pending) throws IOException {
         Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, directory.id);
         String[] columns = {DocumentsContract.Document.COLUMN_DOCUMENT_ID,
                 DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE,
                 DocumentsContract.Document.COLUMN_SIZE};
+        JSONArray files = new JSONArray();
+        try (Cursor cursor = resolver.query(children, columns, null, null, null)) {
+            if (cursor == null) throw new IOException("フォルダを開けません");
+            while (cursor.moveToNext()) {
+                String id = cursor.getString(0);
+                String name = cursor.getString(1);
+                if (id == null || name == null) continue;
+                if (DocumentsContract.Document.MIME_TYPE_DIR.equals(cursor.getString(2))) {
+                    String path = directory.path.isEmpty() ? name : directory.path + "/" + name;
+                    pending.addLast(new Directory(id, path, directory.depth + 1));
+                } else {
+                    files.put(new JSONArray().put(id).put(name).put(cursor.isNull(3) ? -1 : cursor.getLong(3)));
+                }
+            }
+        }
+        return files;
+    }
+
+    private void addDirectory(Uri tree, String directory, int depth, JSONArray files) throws JSONException {
         Entry ipl = null;
         Entry turboIpl = null;
         Entry font = null;
         Entry font16 = null;
         Entry kanjiLevel2 = null;
         Entry[] kanji = new Entry[KANJI_FILES.size()];
-        try (Cursor cursor = resolver.query(children, columns, null, null, null)) {
-            if (cursor == null) throw new IOException("フォルダを開けません");
-            while (cursor.moveToNext()) {
-                String id = cursor.getString(0);
-                String file = cursor.getString(1);
-                if (id == null || file == null) continue;
-                String path = directory.path.isEmpty() ? file : directory.path + "/" + file;
-                if (DocumentsContract.Document.MIME_TYPE_DIR.equals(cursor.getString(2))) {
-                    pending.addLast(new Directory(id, path, directory.depth + 1));
-                    continue;
-                }
-                String lower = file.toLowerCase(Locale.ROOT);
-                int kanjiChip = KANJI_FILES.indexOf(lower);
-                boolean mediaFile = directory.depth <= 1
-                        && (lower.endsWith(".d88") || lower.endsWith(".2d") || lower.endsWith(".tap"));
-                if (kanjiChip < 0 && !lower.equals(KANJI_LEVEL2_FILE)
-                        && !lower.equals("iplrom.x1") && !lower.equals("iplrom.x1t") && !lower.equals("fnt0808.x1")
-                        && !lower.equals("fnt0816.x1") && !mediaFile) continue;
-                Entry entry = new Entry(DocumentsContract.buildDocumentUriUsingTree(tree, id), path);
-                long size = cursor.isNull(3) ? -1 : cursor.getLong(3);
-                if (kanjiChip >= 0) kanji[kanjiChip] = entry;
-                else if (lower.equals(KANJI_LEVEL2_FILE)) kanjiLevel2 = entry;
-                else if (lower.equals("iplrom.x1")) {
-                    if (size < 0 || size == MachineModel.X1CK.iplBytes) ipl = entry;
-                } else if (lower.equals("iplrom.x1t")) {
-                    if (size < 0 || size == MachineModel.TURBO30.iplBytes) turboIpl = entry;
-                } else if (lower.equals("fnt0808.x1")) {
-                    if (size < 0 || size == FONT_BYTES) font = entry;
-                } else if (lower.equals("fnt0816.x1")) font16 = entry;
-                else if (lower.endsWith(".tap")) tapes.add(entry);
-                else disks.add(entry);
-            }
+        for (int i = 0; i < files.length(); i++) {
+            JSONArray file = files.getJSONArray(i);
+            String id = file.getString(0);
+            String name = file.getString(1);
+            String path = directory.isEmpty() ? name : directory + "/" + name;
+            String lower = name.toLowerCase(Locale.ROOT);
+            int kanjiChip = KANJI_FILES.indexOf(lower);
+            boolean mediaFile = depth <= 1
+                    && (lower.endsWith(".d88") || lower.endsWith(".2d") || lower.endsWith(".tap"));
+            if (kanjiChip < 0 && !lower.equals(KANJI_LEVEL2_FILE)
+                    && !lower.equals("iplrom.x1") && !lower.equals("iplrom.x1t") && !lower.equals("fnt0808.x1")
+                    && !lower.equals("fnt0816.x1") && !mediaFile) continue;
+            Entry entry = new Entry(DocumentsContract.buildDocumentUriUsingTree(tree, id), path);
+            long size = file.getLong(2);
+            if (kanjiChip >= 0) kanji[kanjiChip] = entry;
+            else if (lower.equals(KANJI_LEVEL2_FILE)) kanjiLevel2 = entry;
+            else if (lower.equals("iplrom.x1")) {
+                if (size < 0 || size == MachineModel.X1CK.iplBytes) ipl = entry;
+            } else if (lower.equals("iplrom.x1t")) {
+                if (size < 0 || size == MachineModel.TURBO30.iplBytes) turboIpl = entry;
+            } else if (lower.equals("fnt0808.x1")) {
+                if (size < 0 || size == FONT_BYTES) font = entry;
+            } else if (lower.equals("fnt0816.x1")) font16 = entry;
+            else if (lower.endsWith(".tap")) tapes.add(entry);
+            else disks.add(entry);
         }
-        String label = directory.path.isEmpty() ? "選択フォルダ直下" : directory.path;
+        String label = directory.isEmpty() ? "選択フォルダ直下" : directory;
         if (ipl != null && font != null) roms.add(new RomSet(MachineModel.X1CK, ipl, font, null, kanji, null, label));
         if (turboIpl != null && font != null) {
             roms.add(new RomSet(MachineModel.TURBO30, turboIpl, font, font16, kanji, kanjiLevel2, label));

@@ -17,6 +17,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.provider.DocumentsContract;
 import android.text.InputType;
+import android.util.AtomicFile;
 import android.view.Display;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -38,6 +39,9 @@ import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.json.JSONException;
+
+import java.io.File;
 import java.io.IOException;
 import java.text.DateFormat;
 import java.util.ArrayList;
@@ -53,6 +57,9 @@ import java.util.function.Consumer;
 public final class MainActivity extends Activity implements InputManager.InputDeviceListener {
     private static final int CHOOSE_FOLDER = 1;
     private static final int CHOOSE_STATE_FOLDER = 2;
+    private static final String FOLDER_UNAVAILABLE = "設定したフォルダにアクセスできません。"
+            + "microSDなどのストレージを確認し、フォルダを選び直してください。";
+    private static final String INDEX_MISSING = "保存済みのフォルダ一覧がありません。フォルダを選び直してください。";
     private static final String FAST_DISK = "fastDisk";
     private static final String FAST_TAPE = "fastTape";
     private static final String GAME_VOLUME = "gameVolume";
@@ -65,6 +72,7 @@ public final class MainActivity extends Activity implements InputManager.InputDe
     private AudioManager audio;
     private AudioFocusRequest audioFocus;
     private Uri tree;
+    private AtomicFile mediaIndex;
     private MachineModel model;
     private MediaFolder media;
     private TextView status, bootMediaLabel;
@@ -83,7 +91,7 @@ public final class MainActivity extends Activity implements InputManager.InputDe
     private MediaFolder.RomSet activeRom;
     private EnumMap<MediaSlot, MediaFolder.Entry> mounted;
     private boolean activeTapeBoot;
-    private int request;
+    private int request, mediaRequest;
     private boolean resumed, focusRequested, loading;
     private boolean userPaused, runtimeBusy;
     private DisplayManager thorDisplays;
@@ -117,7 +125,8 @@ public final class MainActivity extends Activity implements InputManager.InputDe
         if (saved != null) tree = Uri.parse(saved);
         updates = new AppUpdates(this);
         showMenu();
-        if (tree != null) scan();
+        mediaIndex = new AtomicFile(new File(getFilesDir(), "media-index.json"));
+        restoreMediaIndex();
     }
 
     @Override protected void onResume() {
@@ -138,6 +147,7 @@ public final class MainActivity extends Activity implements InputManager.InputDe
 
     @Override protected void onDestroy() {
         request++;
+        mediaRequest++;
         updates.close();
         dismissDetail();
         closeGame();
@@ -465,8 +475,7 @@ public final class MainActivity extends Activity implements InputManager.InputDe
     }
 
     private void selectMediaImage(MediaSlot slot) {
-        awaitRuntime("メディアを検索中…", scanRuntimeFolder(), found -> {
-            media = found;
+        awaitRuntime("フォルダを確認中…", runtimeMediaIndex(), found -> {
             List<MediaFolder.Entry> entries = found.mediaFor(slot);
             if (entries.isEmpty()) {
                 showRuntimeMessage(slot == MediaSlot.TAPE ? "選択中のフォルダに .tap がありません。"
@@ -484,8 +493,9 @@ public final class MainActivity extends Activity implements InputManager.InputDe
             showRuntimeMessage("このメディアは装着済みです。");
             return;
         }
+        CompletableFuture<Void> change = game.changeMedia(slot, entry, getContentResolver(), getFilesDir());
         awaitRuntime(entry == null ? "メディアを取り出し中…" : "メディアを読み込み中…",
-                game.changeMedia(slot, entry, getContentResolver(), getFilesDir()), unused -> {
+                entry == null ? change : checkMediaFailure(change, tree), unused -> {
                     if (entry == null) mounted.remove(slot);
                     else mounted.put(slot, entry);
                     updateThorPanel();
@@ -493,20 +503,36 @@ public final class MainActivity extends Activity implements InputManager.InputDe
                 });
     }
 
-    private CompletableFuture<MediaFolder> scanRuntimeFolder() {
+    private static final class FolderUnavailable extends IOException {
+        FolderUnavailable() { super(FOLDER_UNAVAILABLE); }
+    }
+
+    private CompletableFuture<MediaFolder> runtimeMediaIndex() {
         Uri selected = tree;
-        return CompletableFuture.supplyAsync(() -> {
-            try {
-                return MediaFolder.scan(getContentResolver(), selected);
-            } catch (Exception error) {
-                throw new CompletionException(error);
+        MediaFolder index = media;
+        return onFiles(() -> {
+            if (!MediaFolder.isAvailable(getContentResolver(), selected)) throw new FolderUnavailable();
+            return index;
+        });
+    }
+
+    private <T> CompletableFuture<T> checkMediaFailure(CompletableFuture<T> result, Uri selected) {
+        return result.handleAsync((value, error) -> {
+            if (error == null) return value;
+            if (!MediaFolder.isAvailable(getContentResolver(), selected)) {
+                throw new CompletionException(new FolderUnavailable());
             }
+            throw new CompletionException(errorCause(error));
         }, DiskWorkingCopy.FILES);
     }
 
+    private static Throwable errorCause(Throwable error) {
+        while (error instanceof CompletionException && error.getCause() != null) error = error.getCause();
+        return error;
+    }
+
     private void searchRomSets() {
-        awaitRuntime("ROMセットを検索中…", scanRuntimeFolder(), found -> {
-            media = found;
+        awaitRuntime("フォルダを確認中…", runtimeMediaIndex(), found -> {
             if (found.roms.isEmpty()) {
                 showRuntimeMessage("選択中のフォルダにROMセットが見つかりません。");
                 return;
@@ -535,8 +561,9 @@ public final class MainActivity extends Activity implements InputManager.InputDe
             menu.setTitle("X1 メニュー");
             if (error == null) success.accept(value);
             else {
-                Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
-                showRuntimeMessage(cause.getMessage() == null ? "操作に失敗しました。" : cause.getMessage());
+                Throwable cause = errorCause(error);
+                if (cause instanceof FolderUnavailable) showFolderError(FOLDER_UNAVAILABLE);
+                else showRuntimeMessage(cause.getMessage() == null ? "操作に失敗しました。" : cause.getMessage());
             }
         }));
     }
@@ -627,9 +654,13 @@ public final class MainActivity extends Activity implements InputManager.InputDe
     @Override public void onInputDeviceChanged(int id) { onInputDeviceRemoved(id); }
 
     private void chooseFolder() {
+        chooseFolder(tree);
+    }
+
+    private void chooseFolder(Uri initial) {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        if (tree != null) intent.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, tree);
+        if (initial != null) intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, initial);
         startActivityForResult(intent, CHOOSE_FOLDER);
     }
 
@@ -676,50 +707,88 @@ public final class MainActivity extends Activity implements InputManager.InputDe
         if (code != CHOOSE_FOLDER) return;
         try {
             getContentResolver().takePersistableUriPermission(chosen, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            if (tree != null && !tree.equals(chosen) && !tree.equals(stateFolderUri())) {
-                try {
-                    getContentResolver().releasePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                } catch (SecurityException expired) {
-                    // A previously selected removable volume may be absent.
-                }
-            }
-            tree = chosen;
-            settings.edit().putString("folder", tree.toString()).apply();
-            scan();
+            scan(chosen);
         } catch (SecurityException error) {
-            status.setText("フォルダを読み取る権限を取得できませんでした");
+            showFolderError("フォルダを読み取る権限を取得できませんでした。");
         }
     }
 
-    private void scan() {
-        int current = ++request;
-        Uri selected = tree;
-        media = null;
-        fill(roms, Collections.emptyList(), 0);
-        fill(bootMedia, Collections.emptyList(), 0);
-        fill(drive1, Collections.emptyList(), 0);
+    private void showFolderError(String message) {
+        showDetail(new AlertDialog.Builder(this).setMessage(message)
+                .setNegativeButton("戻る", null)
+                .setPositiveButton("フォルダを選び直す", (dialog, which) -> chooseFolder(null)).create());
+    }
+
+    private void restoreMediaIndex() {
+        int current = ++mediaRequest;
+        Uri previous = tree;
+        setLoading(true, "保存済みのフォルダ一覧を確認中…");
+        onFiles(() -> {
+            try {
+                return MediaFolder.load(mediaIndex, getContentResolver());
+            } catch (IOException | JSONException invalidIndex) {
+                if (previous != null && !MediaFolder.isAvailable(getContentResolver(), previous)) {
+                    throw new FolderUnavailable();
+                }
+                throw invalidIndex;
+            }
+        }).whenComplete((index, error) -> runOnUiThread(() -> {
+            if (current != mediaRequest) return;
+            if (index != null) {
+                tree = index.tree;
+                media = index.folder;
+            }
+            if (media != null) {
+                populateMedia();
+                if (boot.isEnabled()) boot.requestFocus();
+            } else if (tree != null) {
+                String message = index != null || errorCause(error) instanceof FolderUnavailable
+                        ? FOLDER_UNAVAILABLE : INDEX_MISSING;
+                setLoading(false, message);
+                showFolderError(message);
+            } else {
+                setLoading(false, "フォルダが選択されていません");
+            }
+        }));
+    }
+
+    private void releaseFolderPermission(Uri oldTree, Uri retained) {
+        if (oldTree == null || oldTree.equals(retained) || oldTree.equals(stateFolderUri())) return;
+        try {
+            getContentResolver().releasePersistableUriPermission(oldTree, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch (SecurityException expired) {
+            // A previously selected removable volume may be absent.
+        }
+    }
+
+    private void scan(Uri chosen) {
+        int current = ++mediaRequest;
         String message = "指定フォルダ内をチェック中…";
         setLoading(true, message);
         AlertDialog scanDialog = new AlertDialog.Builder(this).setMessage(message).setCancelable(false).create();
         showDetail(scanDialog);
-        DiskWorkingCopy.FILES.execute(() -> {
-            try {
-                MediaFolder found = MediaFolder.scan(getContentResolver(), selected);
-                runOnUiThread(() -> {
-                    if (current != request) return;
-                    media = found;
-                    populateMedia();
-                    scanDialog.dismiss();
-                    if (boot.isEnabled()) boot.requestFocus();
-                });
-            } catch (Exception error) {
-                runOnUiThread(() -> {
-                    if (current != request) return;
-                    setLoading(false, "フォルダを開けません。もう一度選んでください。");
-                    scanDialog.dismiss();
-                });
+        onFiles(() -> {
+            if (!MediaFolder.isAvailable(getContentResolver(), chosen)) throw new FolderUnavailable();
+            return MediaFolder.scan(getContentResolver(), chosen, mediaIndex);
+        }).whenComplete((found, error) -> runOnUiThread(() -> {
+            if (current != mediaRequest) return;
+            scanDialog.dismiss();
+            if (error != null) {
+                releaseFolderPermission(chosen, tree);
+                String failure = errorCause(error) instanceof FolderUnavailable ? FOLDER_UNAVAILABLE
+                        : "フォルダ一覧を更新できませんでした。フォルダを選び直してください。";
+                setLoading(false, failure);
+                showFolderError(failure);
+                return;
             }
-        });
+            Uri oldTree = tree;
+            tree = chosen;
+            settings.edit().putString("folder", chosen.toString()).apply();
+            releaseFolderPermission(oldTree, chosen);
+            media = found;
+            populateMedia();
+            if (game == null && boot.isEnabled()) boot.requestFocus();
+        }));
     }
 
     private void bootGame(boolean loadState) {
@@ -786,7 +855,8 @@ public final class MainActivity extends Activity implements InputManager.InputDe
                           boolean remember, boolean loadState) {
         int current = ++request;
         setLoading(true, "ROMと起動メディアを読み込み中…");
-        lastClose.thenCompose(error -> onFiles(() -> new BootData(rom, selected, tapeBoot)))
+        Uri folder = tree;
+        lastClose.thenCompose(error -> checkMediaFailure(onFiles(() -> new BootData(rom, selected, tapeBoot)), folder))
                 .whenComplete((data, error) -> runOnUiThread(() -> {
                     if (current != request) return;
                     if (error != null) startupError(error);
@@ -815,8 +885,13 @@ public final class MainActivity extends Activity implements InputManager.InputDe
     }
 
     private void startupError(Throwable error) {
-        Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
-        setLoading(false, "読み込みに失敗しました。" + cause.getMessage());
+        Throwable cause = errorCause(error);
+        if (cause instanceof FolderUnavailable) {
+            setLoading(false, FOLDER_UNAVAILABLE);
+            showFolderError(FOLDER_UNAVAILABLE);
+        } else {
+            setLoading(false, "読み込みに失敗しました。" + cause.getMessage());
+        }
     }
 
     private void launchPrepared(BootData data, boolean remember, byte[] state, int current) {
@@ -1151,7 +1226,7 @@ public final class MainActivity extends Activity implements InputManager.InputDe
         fill(roms, matching, selectedRom);
         setLoading(false, matching.isEmpty() ? "この機種のROMセットが見つかりません。"
                 + model.iplName + " と FNT0808.x1 を同じフォルダに置いてください。"
-                : bootChoices.isEmpty() ? "フォルダ内に起動メディアが見つかりません" : "フォルダの読み取り権限を保存しました");
+                : bootChoices.isEmpty() ? "フォルダ内に起動メディアが見つかりません" : "保存済みのフォルダ一覧を使用しています");
     }
 
     private void setLoading(boolean busy, String message) {
